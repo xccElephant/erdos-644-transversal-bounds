@@ -1,0 +1,32 @@
+{
+  "title": "Kernel-Verified Transversal Upper Bounds for Uniform Hypergraphs with Properties (7,2) and (8,2)",
+  "upload_type": "publication",
+  "publication_type": "preprint",
+  "description": "Standalone preprint, pure Lean 4 core formalization (zero external dependencies, zero sorry, zero native_decide, standard axioms only), and self-contained zero-float Python exact rational verifier (fractions.Fraction) proving two unconditional all-k transversal upper bounds for Erdos Problem #644: (1) f(k, 7) <= floor(173k/200) + 10 for all k >= 1 under both the at-most-7-edges and strictly-7-distinct-edges conventions, providing the first complete, zero-gap, kernel-verified improvement over Fon-Der-Flaass, Kostochka, and Woodall (1999); and (2) f(k, 8) <= floor(21k/25) + 2 for all k >= 1 under the at-most-8-edges convention (and max(7, floor(21k/25) + 2) under strictly-8-distinct-edges, hence floor(21k/25) + 2 for all k >= 6), establishing a new certified fixed-r upper bound for r = 8 strictly below 6/7.",
+  "creators": [
+    {
+      "name": "Xiang, Chucheng",
+      "orcid": "0009-0000-3310-5528"
+    }
+  ],
+  "license": "MIT",
+  "version": "1.0.0",
+  "publication_date": "2026-12-11",
+  "access_right": "open",
+  "keywords": [
+    "hypergraph transversals",
+    "Erdos Problem 644",
+    "property (7,2)",
+    "property (8,2)",
+    "exact rational certificates",
+    "Lean 4 formalization",
+    "extremal set theory"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/xccElephant/erdos-644-transversal-bounds",
+      "relation": "isSupplementTo",
+      "resource_type": "software"
+    }
+  ]
+}

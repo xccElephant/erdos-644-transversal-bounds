@@ -1,0 +1,599 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\hypersetup{
+  pdftitle={Kernel-Verified Transversal Upper Bounds for Uniform Hypergraphs with Properties (7,2) and (8,2)},
+  pdfauthor={Chucheng Xiang},
+  pdfsubject={Combinatorics (math.CO)},
+  pdfkeywords={hypergraph transversals, Erdos Problem 644, property (7,2), property (8,2), exact rational certificates, Lean 4}
+}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\cH}{\mathcal{H}}
+\newcommand{\cF}{\mathcal{F}}
+
+\title{\textbf{Kernel-Verified Transversal Upper Bounds for Uniform Hypergraphs with Properties $(7,2)$ and $(8,2)$}}
+
+\author{Chucheng Xiang\thanks{Email: \texttt{xcc2020@mail.ustc.edu.cn}; ORCID: \href{https://orcid.org/0009-0000-3310-5528}{\texttt{0009-0000-3310-5528}}.}}
+
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+For integers $k \ge 1$ and $r \ge 3$, let $f(k,r)$ denote the maximum transversal number $\tau(\cH)$ over all $k$-uniform hypergraphs $\cH$ with the $(r,2)$-transversal property, meaning that every subfamily of at most $r$ edges admits a transversal of size at most~$2$.
+Erd\H{o}s, Fon-Der-Flaass, Kostochka, and Tuza (1992) determined $f(k,r)$ exactly for $3 \le r \le 6$, and Fon-Der-Flaass, Kostochka, and Woodall (1999) proved $f(k,7) \le \lceil 7k/8 \rceil$ for $k \ge 8$ while establishing the parity lower bound $f(4m,7) \ge 3m+1$ for $m \ge 10$; whether $f(k,7) = (3/4 + o(1))k$ remains open (Erd\H{o}s Problem~\#644).
+
+We prove two unconditional, all-$k$ upper bounds via an exact polytope-clipped intersection-spectrum bootstrap combining static bitmask templates, direct primal $8$-corner convexity, exact $3$-supply integer Hall flows, and $1$-step adaptive bipartite covering:
+\begin{enumerate}
+  \item $f(k,7) \le \lfloor 173k/200 \rfloor + 10$ for all $k \ge 1$ (under both the at-most-$7$-edges and strictly-$7$-distinct-edges conventions);
+  \item $f(k,8) \le \lfloor 21k/25 \rfloor + 2$ for all $k \ge 1$ (under the at-most-$8$-edges convention, and $\max(7,\allowbreak \lfloor 21k/25 \rfloor + 2)$ under strictly-$8$-distinct-edges, hence $\lfloor 21k/25 \rfloor + 2$ for all $k \ge 6$).
+\end{enumerate}
+Both theorems are completely formalized in standalone pure Lean~4 core (zero external dependencies, zero \texttt{sorry}, zero \texttt{native\_decide}, verified strictly by kernel reduction using only the standard axioms \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}), and independently cross-checked by a self-contained zero-float Python verifier (\texttt{fractions.Fraction}).
+Theorem~1 provides the first complete, zero-gap, machine-verified improvement over the $7k/8$ bound of Fon-Der-Flaass, Kostochka, and Woodall (1999) for all $k \ge 1$, while Theorem~2 establishes a new certified fixed-$r$ upper bound for $r = 8$ strictly below $6/7$.
+\end{abstract}
+
+\noindent\textbf{MSC 2020:} 05C65 (Hypergraphs), 05D05 (Extremal set theory), 68V20 (Formalization of mathematics in connection with theorem provers).
+
+\smallskip
+\noindent\textbf{Keywords:} hypergraph transversals, $(r,2)$-property, Erd\H{o}s Problem \#644, exact rational certificates, Lean~4 formalization.
+
+\section{Introduction}\label{sec:intro}
+
+A \emph{transversal} (or \emph{vertex cover}) of a hypergraph $\cH$ is a set $T$ of vertices intersecting every edge $E \in \cH$; the \emph{transversal number} $\tau(\cH)$ is the minimum cardinality of a transversal of $\cH$.
+Following Erd\H{o}s, Hajnal, and Tuza~\cite{EHT91} and Erd\H{o}s, Fon-Der-Flaass, Kostochka, and Tuza~\cite{EFKT92}, we say that a $k$-uniform hypergraph $\cH$ satisfies \emph{property $(r,2)$} (written $P_r$) if every subfamily $\cF \subseteq \cH$ with $|\cF| \le r$ satisfies $\tau(\cF) \le 2$; we write $P_r^{\mathrm{dist}}$ for the variant requiring $\tau(\cF) \le 2$ for every subfamily of \emph{exact} cardinality~$r$.
+Let $f(k,r)$ (respectively $f^{\mathrm{dist}}(k,r)$) denote the maximum of $\tau(\cH)$ over all $k$-uniform hypergraphs $\cH$ with property $P_r$ (respectively $P_r^{\mathrm{dist}}$).
+Note that $P_r$ and $P_r^{\mathrm{dist}}$ coincide whenever $|\cH| \ge r$, and in particular whenever $\tau(\cH) \ge r$.
+
+Erd\H{o}s, Fon-Der-Flaass, Kostochka, and Tuza~\cite{EFKT92} (see also Erd\H{o}s~\cite[Section~16]{Er97}) determined the exact values
+\[
+  f(k,3) = 2k, \qquad
+  f(k,4) = \left\lceil \frac{3k}{2} \right\rceil, \qquad
+  f(k,5) = \left\lceil \frac{5k}{4} \right\rceil, \qquad
+  f(k,6) = k
+\]
+(noting that the online catalogue entry~\cite{Bloom} inadvertently prints floors rather than ceilings for $r=4,5$; for $k=3$, the complete $3$-graph on $7$ vertices already has $P_4$ and transversal number~$5$).
+They posed two well-known open questions, catalogued as Erd\H{o}s Problem~\#644~\cite{Bloom}:
+\begin{enumerate}
+  \item Is it true that $f(k,7) = (3/4 + o(1))k$ as $k \to \infty$?
+  \item For every fixed $r \ge 3$, does there exist a constant $c_r > 0$ such that $f(k,r) = (c_r + o(1))k$?
+\end{enumerate}
+
+For $r = 7$, Fon-Der-Flaass, Kostochka, and Woodall~\cite{FDFKW99} constructed a parity family on $7m+1$ vertices proving $f(4m,7) \ge 3m+1$ for $m \ge 10$ (exceeding the complete hypergraph $K_{7m-1}^{(4m)}$ by~$1$), and established the upper bound
+\begin{equation}\label{eq:fdfkw}
+  f(k,7) \le \left\lceil \frac{7k}{8} \right\rceil \qquad (k \ge 8).
+\end{equation}
+For large~$r$, Kostochka~\cite{Kos02} proved $f(k,r) \le (1.3 + o_r(1)) k / \sqrt{r}$ for sufficiently large~$r$ and~$k$, and Buci\'c, Kor\'andi, and Sudakov~\cite{BKS21} established general Helly-type hypergraph covering bounds---including the complete-hypergraph counting lower bound $\liminf_{k \to \infty} f(k,r)/k \ge 1/(\sqrt{r}-1)$ (Theorem~5.7 of~\cite{BKS21}), matching Kostochka's $\Theta(k/\sqrt{r})$ order from below, while their general upper bound (Theorem~5.3) requires $r \ge 4k\log(2k)$ and does not improve on the trivial bound $2k$ for fixed~$r$.
+Neither~\cite{Kos02} nor~\cite{BKS21} improves~\eqref{eq:fdfkw} for fixed $r = 7$ or yields an improved fixed-$r$ constant below $7/8$ for $r = 8$.
+
+\subsection{Main Results and Literature Positioning}
+
+Our main results establish kernel-verified, all-$k$ upper bounds strictly improving~\eqref{eq:fdfkw} for both $r = 7$ and $r = 8$.
+
+\begin{theorem}\label{thm:r7}
+For every integer $k \ge 1$ and every (finite or infinite) $k$-uniform hypergraph $\cH$ satisfying property $P_7$---or, more generally, property $P_7^{\mathrm{dist}}$---we have
+\[
+  \tau(\cH) \le \left\lfloor \frac{173k}{200} \right\rfloor + 10.
+\]
+In particular, $\limsup_{k \to \infty} f(k,7)/k \le \frac{173}{200} = 0.865 < \frac{7}{8} = 0.875$.
+\end{theorem}
+
+\begin{theorem}\label{thm:r8}
+For every integer $k \ge 1$ and every (finite or infinite) $k$-uniform hypergraph $\cH$ satisfying property $P_8$, we have
+\[
+  \tau(\cH) \le \left\lfloor \frac{21k}{25} \right\rfloor + 2.
+\]
+Under the strictly-distinct-edges convention $P_8^{\mathrm{dist}}$, every $k$-uniform hypergraph $\cH$ satisfies $\tau(\cH) \le \max\!\bigl(7,\, \lfloor 21k/25 \rfloor + 2\bigr)$ for all $k \ge 1$, and hence $\tau(\cH) \le \lfloor 21k/25 \rfloor + 2$ for all $k \ge 6$.
+In particular, $\limsup_{k \to \infty} f(k,8)/k \le \frac{21}{25} = 0.840$.
+\end{theorem}
+
+\begin{remark}[Concurrent work]\label{rem:concurrent}
+A concurrent preprint by Jiang et al.~\cite{Jiang26} (\texttt{arXiv:2610.02945v2}, companion repository \path{uclanlp/continual-graph-memory}, file \path{results/erdos_644.pdf}) reports an AI-proposed outline claiming $f(k,7) \le \lceil (6k+3)/7 \rceil + 1$ for $k \ge 150$ ($\limsup \le 6/7 \approx 0.85714$).
+As that preprint and its repository explicitly note, its status is unformalized and unrefereed, and the covering case trees in its Section~4 are outlined verbally rather than expanded leaf by leaf (for instance, the Section~4.2 proof sketch of Lemma~3.2 starts from a pair of size $s \in (u, U]$ and a greatest pair size $\ell \le u$ without specifying minimality of $s$ in $(u, U]$ or expanding the resulting covering trees).
+By contrast, Theorem~\ref{thm:r7} provides the \emph{first complete, zero-gap, kernel-verified Lean~4 improvement} over Fon-Der-Flaass, Kostochka, and Woodall~\cite{FDFKW99}, holding unconditionally for all $k \ge 1$ with an explicit additive constant~$+10$ and using only $4$ canonical static templates ($9$ permutations) together with $1$-step adaptive $3$-bin Hall covering.
+Furthermore, Theorem~\ref{thm:r8} gives a kernel-verified fixed-$r$ upper bound for $r = 8$ strictly below $6/7$ that is completely uncontested in the literature, uses only $7$ single-mask $5$-bin static templates (zero adaptive steps and zero Case~4 closure), and attains an additive constant of~$+2$ for all $k \ge 1$.
+\end{remark}
+
+\subsection{Proof Architecture and Verification Standards}
+
+The proof of Fon-Der-Flaass, Kostochka, and Woodall~\cite{FDFKW99} for $r = 7$ uses a single static $4$-bin covering pattern (their Lemma~1) together with a four-case analysis of pairwise intersection sizes.
+Our method systematically generalizes this framework into a finite, exact-rational \emph{intersection-spectrum bootstrap}:
+\begin{enumerate}
+  \item \textbf{Exact Polytope-Clipped Avoidance (Lemma~\ref{lem:polytope}):} Given any two edges $A_1, A_2$ with normalized intersection $x = |A_1 \cap A_2|/k \le \alpha$ and a rational split ratio $\gamma \in [0,1]$, choosing ceiling-sized avoidance subsets $U_1 \subseteq A_1 \setminus A_2$ and $U_2 \subseteq A_2 \setminus A_1$ yields a third edge $A_3$ with $A_1 \cap A_2 \cap A_3 = \emptyset$ whose pairwise intersection ratios $b = |A_1 \cap A_3|/k$ and $c = |A_2 \cap A_3|/k$ obey exact coupled linear inequalities with \emph{zero} $+1/k$ boundary leak for all $k \ge 1$.
+  \item \textbf{Single-Mask $B$-Bin Static Covering via Exact Integer Flow (Lemma~\ref{lem:hall3} and Proposition~\ref{prop:single}):} When each pairwise-intersection atom $P_0, P_1, P_2$ is assigned a single subset (mask) of the $B = r - 3$ remaining avoidance bins, the private atoms $Q_0, Q_1, Q_2$ route into those bins via a constructive $3$-supply-node integer Hall flow theorem. Because capacities are rounded once to $M = \lfloor \alpha k \rfloor + 1$, every single-mask template incurs an integer rounding loss of at most~$+1$ per bin. Remarkably, Theorem~\ref{thm:r8} closes completely in $4$ iterations using only $7$ single-mask $5$-bin templates.
+  \item \textbf{Multi-Mask $4$-Bin Direct Primal $8$-Corner Convexity (Proposition~\ref{prop:multi}):} For Theorem~\ref{thm:r7}, $32$ static leaf boxes use $6$ permutations of $3$ canonical multi-mask templates (each placing at most $9$ atom-mask slots into any single bin). Rather than formalizing linear-programming duality, we certify explicit nonnegative rational primal weights at all $8$ box corners and take their trilinear convex combination; rounding each slot up by~$+1$ incurs at most $+9$ per bin, unconditionally strictly below $\lfloor 173k/200 \rfloor + 10$ for every $k \ge 1$.
+  \item \textbf{Adaptive Move~1 and Case~4 Closure (Propositions~\ref{prop:adapt} and~\ref{prop:case4}):} Whenever $x + b + c \le \alpha$ on a box in Theorem~\ref{thm:r7}, placing $P_0 \cup P_1 \cup P_2$ plus controlled trims of $Q_0, Q_1, Q_2$ into a first avoidance set $B_1$ forces a fourth edge $A_4$ whose remaining intersections $r_t = |Q_t \cap A_4|/k$ lie in the \emph{already-narrowed} surviving intersection spectrum and satisfy $r_0 + r_1 + r_2 \le 1$. Covering the resulting $2$D domain via an exact binary tree of $3$-bin Hall masks drives the surviving spectrum down to $[0, 7/80] \cup [21/40, 1]$ in $7$ iterations. A self-contained, all-$k$ Case~4 argument (treating both Subcase~4a and Subcase~4b explicitly) closes the gap.
+\end{enumerate}
+
+Every combinatorial lemma, every exact integer rounding step, and every leaf of both proof trees has been formalized in Lean~4~\cite{dMU21} (Section~\ref{sec:formal}) using only the Lean~4 core library, and independently re-verified in pure Python~3 exact rational arithmetic (\texttt{fractions.Fraction}, zero floating-point operations).
+
+\section{Preliminaries and Conventions}\label{sec:prelim}
+
+Let $V$ be a ground set (with decidable equality in the formalization) and let $\cH$ be a family of finite $k$-element subsets of~$V$ ($k \ge 1$).
+We do not require $\cH$ to be finite; every step in our proof uses only the avoidability hypothesis below and maximization over a bounded finite integer range $\{0, 1, \dots, \lfloor 7k/80 \rfloor\}$.
+
+For an integer $b \ge 0$, we say that $\cH$ is \emph{$b$-avoidable} if for every finite set $T \subseteq V$ with $|T| \le b$, there exists an edge $A \in \cH$ such that $A \cap T = \emptyset$.
+Clearly, $\cH$ either admits a transversal of size at most~$b$ or is $b$-avoidable.
+The following elementary lemma connects the two standard conventions $P_r^{\mathrm{dist}}$ and $P_r$.
+
+\begin{lemma}\label{lem:distinct}
+Let $k \ge 1$, $r \ge 1$, and $b \ge r - 1$.
+If a $k$-uniform hypergraph $\cH$ is $b$-avoidable and satisfies $P_r^{\mathrm{dist}}$, then $\cH$ satisfies $P_r$.
+\end{lemma}
+
+\begin{proof}
+We first construct $r$ pairwise distinct edges $E_1, \dots, E_r \in \cH$ inductively.
+Having constructed $E_1, \dots, E_m$ for $m < r$, pick one vertex $v_i \in E_i$ (possible since $k \ge 1$) and set $T_m = \{v_1, \dots, v_m\}$.
+Then $|T_m| \le m \le r - 1 \le b$, so $b$-avoidability yields an edge $E_{m+1} \in \cH$ disjoint from $T_m$; in particular, $E_{m+1} \notin \{E_1, \dots, E_m\}$.
+Now, given any (not necessarily distinct) $r$-tuple $(A_1, \dots, A_r) \in \cH^r$, let $\cF_0 = \{A_1, \dots, A_r\}$ and extend $\cF_0$ by adding $r - |\cF_0|$ elements from $\{E_1, \dots, E_r\} \setminus \cF_0$ to form a subfamily $\cF \subseteq \cH$ of exact size~$r$.
+By $P_r^{\mathrm{dist}}$, $\tau(\cF) \le 2$, and hence $\tau(\cF_0) \le 2$.
+\end{proof}
+
+In Theorem~\ref{thm:r7}, the bound $b = \lfloor 173k/200 \rfloor + 10$ satisfies $b \ge 10 \ge 6 = 7 - 1$ for all $k \ge 1$, so Lemma~\ref{lem:distinct} applies unconditionally for all $k \ge 1$.
+In Theorem~\ref{thm:r8}, the bound $b = \max(7, \lfloor 21k/25 \rfloor + 2)$ satisfies $b \ge 7 = 8 - 1$ for all $k \ge 1$ and equals $\lfloor 21k/25 \rfloor + 2$ whenever $\lfloor 21k/25 \rfloor \ge 5$, i.e., for all $k \ge 6$.
+
+\section{Good Triples, Integer Flows, and Static Covering}\label{sec:static}
+
+A \emph{good triple} in $\cH$ is an ordered triple $(A_1, A_2, A_3) \in \cH^3$ such that $A_1 \cap A_2 \cap A_3 = \emptyset$.
+Associated to a good triple are six pairwise disjoint \emph{atoms}:
+\begin{align*}
+  P_0 &= A_1 \cap A_2, &
+  P_1 &= A_1 \cap A_3, &
+  P_2 &= A_2 \cap A_3, \\
+  Q_0 &= A_3 \setminus (A_1 \cup A_2), &
+  Q_1 &= A_2 \setminus (A_1 \cup A_3), &
+  Q_2 &= A_1 \setminus (A_2 \cup A_3).
+\end{align*}
+Their cardinalities $p_i = |P_i|$ and $q_i = |Q_i|$ satisfy
+\begin{equation}\label{eq:atom-sums}
+  p_0 + p_1 + q_2 = k, \qquad p_0 + p_2 + q_1 = k, \qquad p_1 + p_2 + q_0 = k.
+\end{equation}
+Because $A_1 \cap A_2 \cap A_3 = \emptyset$, no single vertex meets all three sets; hence every $2$-transversal $\{u,v\}$ of $\{A_1, A_2, A_3\}$ must have one vertex in some $P_i$ and the other vertex in either another $P_j$ ($j \neq i$) or the opposite private atom $Q_i$.
+Equivalently, $\{u,v\}$ lies in one of the six complete bipartite graphs
+\begin{equation}\label{eq:six-bip}
+  (P_0 \times P_1),\; (P_0 \times P_2),\; (P_1 \times P_2),\; (P_0 \times Q_0),\; (P_1 \times Q_1),\; (P_2 \times Q_2).
+\end{equation}
+
+\subsection{Exact Polytope-Clipped Avoidance}
+
+\begin{lemma}[Exact Polytope Avoidance]\label{lem:polytope}
+Let $k \ge 1$, let $\alpha = A/S \in (0,1)$ with positive integers $A < S$, and let $\gamma = g_n/g_d \in [0,1]$ with integers $0 \le g_n \le g_d$ and $g_d > 0$.
+Suppose $\cH$ is $k$-uniform and $(\lfloor \alpha k \rfloor + 2)$-avoidable, and let $A_1, A_2 \in \cH$ satisfy $X := |A_1 \cap A_2| \le \alpha k$.
+Then there exists $A_3 \in \cH$ such that $(A_1, A_2, A_3)$ is a good triple whose normalized intersections $x = X/k$, $b = |A_1 \cap A_3|/k$, $c = |A_2 \cap A_3|/k$ satisfy the exact inequalities
+\begin{equation}\label{eq:polytope}
+  (1-\gamma)x + b \le 1 - \gamma\alpha, \qquad
+  \gamma x + c \le 1 - (1-\gamma)\alpha, \qquad
+  x + b + c \le 2 - \alpha,
+\end{equation}
+as well as $x + b \le 1$, $x + c \le 1$, and $b + c \le 1$.
+\end{lemma}
+
+\begin{proof}
+Set $u_1 = \lceil \gamma(\alpha k - X) \rceil$ and $u_2 = \lceil (1-\gamma)(\alpha k - X) \rceil$.
+Since $X \le \alpha k < k$ and $\gamma \in [0,1]$, we have $\gamma(\alpha k - X) \le \alpha k - X < k - X = |A_1 \setminus A_2| \in \N$, whence $u_1 \le |A_1 \setminus A_2|$ for every $k \ge 1$; symmetrically, $u_2 \le |A_2 \setminus A_1|$.
+Choose $U_1 \subseteq A_1 \setminus A_2$ of size $u_1$ and $U_2 \subseteq A_2 \setminus A_1$ of size $u_2$, and set $B = (A_1 \cap A_2) \cup U_1 \cup U_2$.
+Since $\lceil t \rceil < t + 1$ for all $t \in \R$,
+\[
+  |B| = X + u_1 + u_2 < X + \gamma(\alpha k - X) + 1 + (1-\gamma)(\alpha k - X) + 1 = \alpha k + 2 < \lfloor \alpha k \rfloor + 3,
+\]
+so $|B| \le \lfloor \alpha k \rfloor + 2$.
+By $(\lfloor \alpha k \rfloor + 2)$-avoidability, there exists $A_3 \in \cH$ disjoint from~$B$.
+Since $A_1 \cap A_2 \subseteq B$, $(A_1, A_2, A_3)$ is a good triple.
+Furthermore, $A_1 \cap A_3 \subseteq (A_1 \setminus A_2) \setminus U_1$, giving
+\[
+  |A_1 \cap A_3| \le (k - X) - u_1 \le (k - X) - \gamma(\alpha k - X) = (1 - \gamma\alpha)k - (1-\gamma)X,
+\]
+which divides by $k$ to give $(1-\gamma)x + b \le 1 - \gamma\alpha$.
+Symmetrically $\gamma x + c \le 1 - (1-\gamma)\alpha$, and adding these two inequalities gives $x + b + c \le 2 - \alpha$.
+The remaining three bounds follow directly from~\eqref{eq:atom-sums}.
+\end{proof}
+
+\subsection{Exact \texorpdfstring{$3$}{3}-Supply Integer Flow}
+
+Both our single-mask static covering (for $B \in \{4,5\}$ bins) and our $3$-bin Adaptive Move~1 ($B = 3$ bins) reduce to routing three integer demands into subsets of $B$ integer-capacitated bins.
+We state the exact constructive lemma proved in Lean~4 without invoking any general network-flow library.
+
+\begin{lemma}[$3$-Supply Integer Hall Flow]\label{lem:hall3}
+Let $B \ge 1$, let $q_0, q_1, q_2 \in \N$, let $m_0, m_1, m_2 \subseteq \{0, \dots, B-1\}$, and let $c_0, \dots, c_{B-1} \in \N$.
+Suppose that for every nonempty subset $S \subseteq \{0,1,2\}$,
+\begin{equation}\label{eq:hall3}
+  \sum_{i \in S} q_i \le \sum_{j \in \bigcup_{i \in S} m_i} c_j.
+\end{equation}
+Then there exist integers $x_{i,j} \in \N$ ($i \in \{0,1,2\}$, $0 \le j < B$) such that $x_{i,j} = 0$ whenever $j \notin m_i$, $\sum_{j=0}^{B-1} x_{i,j} = q_i$ for each $i$, and $\sum_{i=0}^2 x_{i,j} \le c_j$ for each~$j$.
+\end{lemma}
+
+\begin{proof}
+We proceed by induction on $q_0$ (reducing to the $2$-supply case $q_0 = 0$, which reduces analogously to the trivial greedy $1$-supply case).
+When $q_0 > 0$, it suffices to find a bin $j_0 \in m_0$ with $c_{j_0} > 0$ such that decrementing $q_0 \mapsto q_0 - 1$ and $c_{j_0} \mapsto c_{j_0} - 1$ preserves~\eqref{eq:hall3}.
+Every subset $S \ni 0$ has both sides decreased by~$1$ and is automatically preserved.
+For the remaining three subsets $\{1\}, \{2\}, \{1,2\}$:
+\begin{itemize}
+  \item If $\{1,2\}$ is tight ($q_1 + q_2 = c(m_1 \cup m_2)$), then by~\eqref{eq:hall3} for $\{0,1,2\}$ we have $c(m_0 \setminus (m_1 \cup m_2)) \ge q_0 > 0$, so some $j_0 \in m_0 \setminus (m_1 \cup m_2)$ has $c_{j_0} > 0$ and leaves $\{1\}, \{2\}, \{1,2\}$ untouched.
+  \item Otherwise $\{1,2\}$ is strictly non-tight. If $\{1\}$ is tight, then $\{2\}$ cannot also be tight (else $c(m_1 \cup m_2) \le c(m_1) + c(m_2) = q_1 + q_2$, contradicting non-tightness of $\{1,2\}$); by~\eqref{eq:hall3} for $\{0,1\}$, some $j_0 \in m_0 \setminus m_1$ has $c_{j_0} > 0$, preserving $\{1\}$ and decreasing $\{2\}, \{1,2\}$ by at most~$1$.
+  \item Symmetrically if $\{2\}$ is tight, choose $j_0 \in m_0 \setminus m_2$ with $c_{j_0} > 0$.
+  \item If none of $\{1\}, \{2\}, \{1,2\}$ is tight, choose any $j_0 \in m_0$ with $c_{j_0} > 0$ (existing since $c(m_0) \ge q_0 > 0$).
+\end{itemize}
+Applying the induction hypothesis to $(q_0 - 1, q_1, q_2)$ and incrementing $x_{0, j_0}$ by~$1$ completes the proof.
+\end{proof}
+
+\subsection{Single-Mask and Multi-Mask Static Covering on 3D Boxes}
+
+Let $B \ge 1$ be the number of remaining avoidance bins ($B = 4$ for $r = 7$, $B = 5$ for $r = 8$).
+We encode a subset $m \subseteq \{0, \dots, B-1\}$ by its bitmask $\sum_{j \in m} 2^j \in \{1, \dots, 2^B - 1\}$.
+For any box $\mathcal{B} = [x_0, x_1] \times [b_0, b_1] \times [c_0, c_1] \subseteq [0,1]^3$, its eight corners are $v = (x_v, b_v, c_v) \in \{x_0, x_1\} \times \{b_0, b_1\} \times \{c_0, c_1\}$ with normalized atom masses
+\[
+  m(v) = \bigl(x_v,\; b_v,\; c_v,\; \max(0, 1 - b_v - c_v),\; \max(0, 1 - x_v - c_v),\; \max(0, 1 - x_v - b_v)\bigr).
+\]
+Any $(x, b, c) \in \mathcal{B}$ is an exact trilinear convex combination $(x,b,c) = \sum_{v \in \{0,1\}^3} \lambda_v v$ with $\lambda_v \ge 0$, $\sum_v \lambda_v = 1$.
+Since each $q$-coordinate $\max(0, 1 - b - c)$ is convex, the actual normalized atom vector $m(x,b,c)$ of a good triple in $\mathcal{B}$ satisfies $m_a(x,b,c) = \sum_v \lambda_v m_a(v)$ for $a \in \{0,1,2\}$ and $m_a(x,b,c) \le \sum_v \lambda_v m_a(v)$ for $a \in \{3,4,5\}$.
+
+\begin{proposition}[Single-Mask $B$-Bin Static Covering]\label{prop:single}
+Let $B \ge 1$, $k \ge 1$, and $\alpha \in (0,1)$.
+Let $(m_0, m_1, m_2)$ be three nonempty subsets of $\{0, \dots, B-1\}$ that pairwise intersect ($m_i \cap m_j \neq \emptyset$ for $0 \le i < j \le 2$).
+Suppose that at every one of the $8$ corners $v$ of $\mathcal{B}$, with $f_j(v) := \sum_{i : j \in m_i} m_i(v)$, we have:
+\begin{enumerate}
+  \item $f_j(v) \le \alpha$ for all $0 \le j < B$; and
+  \item $\sum_{i \in S} m_{3+i}(v) + \sum_{j \in \bigcup_{i \in S} m_i} f_j(v) \le \bigl|\bigcup_{i \in S} m_i\bigr|\,\alpha$ for every nonempty $S \subseteq \{0,1,2\}$.
+\end{enumerate}
+If $\cH$ is $k$-uniform, $(\lfloor \alpha k \rfloor + 1)$-avoidable, and satisfies $P_{B+3}$, then $\cH$ contains no good triple with $(p_0/k, p_1/k, p_2/k) \in \mathcal{B}$.
+\end{proposition}
+
+\begin{proof}
+Suppose for contradiction that $(A_1, A_2, A_3)$ is such a good triple.
+Taking the trilinear convex combination weighted by $\lambda_v$ preserves all linear inequalities in (1) and (2) for the actual atom vector $(p_0/k, \dots, q_2/k)$, because every coefficient of $m_a$ is nonnegative and $q_i/k \le \sum_v \lambda_v m_{3+i}(v)$.
+Multiplying by~$k$ and setting $M := \lfloor \alpha k \rfloor + 1 > \alpha k$ and $f_j := \sum_{i : j \in m_i} p_i \in \N$, we obtain $f_j \le \alpha k < M$ and, setting $c_j := M - f_j \in \N$,
+\[
+  \sum_{i \in S} q_i \le \Bigl|\bigcup_{i \in S} m_i\Bigr|\,\alpha k - \sum_{j \in \bigcup_{i \in S} m_i} f_j
+  \le \sum_{j \in \bigcup_{i \in S} m_i} (M - f_j) = \sum_{j \in \bigcup_{i \in S} m_i} c_j
+\]
+for every nonempty $S \subseteq \{0,1,2\}$.
+By Lemma~\ref{lem:hall3}, there exist nonnegative integers $x_{i,j}$ supported on $j \in m_i$ with $\sum_j x_{i,j} = q_i$ and $\sum_i x_{i,j} \le c_j = M - f_j$.
+Partition each $Q_i$ into disjoint subsets $Q_{i,j}$ of sizes $x_{i,j}$ and form $B$ avoidance sets
+\[
+  B_j := \Bigl(\bigcup_{i : j \in m_i} P_i\Bigr) \cup Q_{0,j} \cup Q_{1,j} \cup Q_{2,j} \qquad (0 \le j < B).
+\]
+Then $|B_j| \le f_j + x_{0,j} + x_{1,j} + x_{2,j} \le M = \lfloor \alpha k \rfloor + 1$.
+By avoidability, pick edges $E_0, \dots, E_{B-1} \in \cH$ with $E_j \cap B_j = \emptyset$.
+By $P_{B+3}$, $\{A_1, A_2, A_3, E_0, \dots, E_{B-1}\}$ admits a $2$-transversal $\{u,v\}$.
+By~\eqref{eq:six-bip}, either $\{u,v\} \in P_i \times P_{i'}$ ($i \neq i'$), in which case picking any $j \in m_i \cap m_{i'}$ gives $u, v \in B_j$ and $\{u,v\} \cap E_j = \emptyset$; or $\{u,v\} \in P_i \times Q_i$, in which case $v \in Q_{i,j}$ for some $j \in m_i$, giving $u, v \in B_j$ and again $\{u,v\} \cap E_j = \emptyset$, a contradiction.
+\end{proof}
+
+\begin{proposition}[Multi-Mask $4$-Bin Direct Primal Covering]\label{prop:multi}
+Let $k \ge 1$ and $\alpha \in (0,1)$.
+Let $M_0, \dots, M_5$ be six nonempty lists of nonempty subsets of $\{0,1,2,3\}$ such that:
+\begin{enumerate}
+  \item every $\mu \in M_i$ and $\nu \in M_j$ intersect for $0 \le i < j \le 2$;
+  \item every $\mu \in M_i$ and $\nu \in M_{3+i}$ intersect for $i \in \{0,1,2\}$; and
+  \item for every bin $b \in \{0,1,2,3\}$, the total count $\sum_{a=0}^5 |\{\mu \in M_a : b \in \mu\}|$ is at most~$9$.
+\end{enumerate}
+Suppose that at each of the $8$ corners $v$ of $\mathcal{B}$ there exist explicit rational weights $w^{(v)}_{a,\mu} \ge 0$ ($\mu \in M_a$) such that $\sum_{\mu \in M_a} w^{(v)}_{a,\mu} \ge m_a(v)$ for $0 \le a \le 5$ and $\sum_{a=0}^5 \sum_{\mu \in M_a,\, b \in \mu} w^{(v)}_{a,\mu} \le \alpha$ for $0 \le b \le 3$.
+If $\cH$ is $k$-uniform, $(\lfloor \alpha k \rfloor + 9)$-avoidable, and satisfies $P_7$, then $\cH$ contains no good triple with $(p_0/k, p_1/k, p_2/k) \in \mathcal{B}$.
+\end{proposition}
+
+\begin{proof}
+Let $(A_1, A_2, A_3)$ be a good triple in $\mathcal{B}$ with atom sizes $n_0, \dots, n_5 \in \N$, and let $\lambda_v \ge 0$ ($\sum_v \lambda_v = 1$) be its trilinear weights.
+Define $\tilde{w}_{a,\mu} := \sum_v \lambda_v w^{(v)}_{a,\mu} \ge 0$.
+Then $\sum_{\mu \in M_a} \tilde{w}_{a,\mu} \ge \sum_v \lambda_v m_a(v) \ge n_a / k$, and for each bin $b \in \{0,1,2,3\}$, $\sum_{a,\mu : b \in \mu} \tilde{w}_{a,\mu} \le \alpha$.
+Set integer slot capacities $U_{a,\mu} := \lfloor \tilde{w}_{a,\mu} k \rfloor + 1 \in \N$.
+Because $U_{a,\mu} > \tilde{w}_{a,\mu} k$ and $M_a$ is nonempty, $\sum_{\mu \in M_a} U_{a,\mu} > \sum_{\mu \in M_a} \tilde{w}_{a,\mu} k \ge n_a$, so we can partition each atom $a$ into disjoint chunks of sizes at most $U_{a,\mu}$ indexed by $\mu \in M_a$.
+For each bin $b \in \{0,1,2,3\}$, form $B_b$ as the union of all chunks whose mask $\mu$ contains~$b$.
+Using $\sum \lfloor r_i \rfloor \le \lfloor \sum r_i \rfloor$ and condition~(3),
+\[
+  |B_b| \le \sum_{a,\mu : b \in \mu} \bigl(\lfloor \tilde{w}_{a,\mu} k \rfloor + 1\bigr)
+  \le \left\lfloor \sum_{a,\mu : b \in \mu} \tilde{w}_{a,\mu} k \right\rfloor + 9
+  \le \lfloor \alpha k \rfloor + 9.
+\]
+Choosing $E_0, E_1, E_2, E_3 \in \cH$ disjoint from $B_0, B_1, B_2, B_3$ yields seven edges with no $2$-transversal: any pair $\{u,v\}$ in~\eqref{eq:six-bip} belongs to chunks with masks $\mu, \nu$ that intersect in some bin $b$ by (1)–(2), forcing $u, v \in B_b$ and $\{u,v\} \cap E_b = \emptyset$.
+\end{proof}
+
+\section{Adaptive Move~1, Case~4 Closure, and Direct Closure}\label{sec:adaptive}
+
+Suppose we already know that every pair of edges $E, F \in \cH$ has normalized intersection $|E \cap F|/k$ lying in a finite union of closed rational intervals $\mathcal{R} = \bigcup_{\ell=1}^m [\ell_0, \ell_1] \subseteq [0,1]$.
+
+\begin{proposition}[Adaptive Move~1 for $r = 7$]\label{prop:adapt}
+Let $k \ge 1$, $\alpha \in (0,1)$, and let $\cH$ be $k$-uniform, $(\lfloor \alpha k \rfloor + 3)$-avoidable, and satisfy $P_7$, with all pairwise intersections $|E \cap F|/k \in \mathcal{R}$.
+Let $\mathcal{B} = [x_0, x_1] \times [b_0, b_1] \times [c_0, c_1]$ satisfy $s_{\max} := x_1 + b_1 + c_1 \le \alpha$, and set $q^{\max}_0 = \max(0, 1 - b_0 - c_0)$, $q^{\max}_1 = \max(0, 1 - x_0 - c_0)$, $q^{\max}_2 = \max(0, 1 - x_0 - b_0)$.
+Suppose there exist $u_0, u_1, u_2 \in \Q$ with $0 \le u_t \le q^{\max}_t$ and $\sum_{t=0}^2 (q^{\max}_t - u_t) \le \alpha - s_{\max}$ such that for every $(r_0, r_1, r_2) \in \prod_{t=0}^2 (\mathcal{R} \cap [0, u_t])$ with $r_0 + r_1 + r_2 \le 1$, there exist subsets $S_0, S_1, S_2 \subseteq \{0,1,2\}$ (with $S_t \neq \emptyset$ whenever $r_t > 0$) satisfying the $3$-bin Hall conditions~\eqref{eq:hall3} for demands $b_t = \max(p^{\max}_t, r_t)$ (if $r_t > 0$, else $0$) and capacities $c_j = \alpha - \sum_{t : r_t > 0,\, j \in S_t} \min(p^{\max}_t, r_t) \ge 0$, where $(p^{\max}_0, p^{\max}_1, p^{\max}_2) = (x_1, b_1, c_1)$.
+Then $\cH$ contains no good triple in~$\mathcal{B}$.
+\end{proposition}
+
+\begin{proof}
+Assume $(A_1, A_2, A_3)$ is a good triple in~$\mathcal{B}$.
+For each $t \in \{0,1,2\}$, let $d_t := \max(0, q_t - \lfloor u_t k \rfloor)$ and pick $D_t \subseteq Q_t$ of size $d_t$.
+Since $q_t \le q^{\max}_t k$ and $\lfloor u_t k \rfloor > u_t k - 1$, we have $d_t < (q^{\max}_t - u_t)k + 1$ whenever $d_t > 0$ (and trivially when $d_t = 0$).
+Setting $B_1 := P_0 \cup P_1 \cup P_2 \cup D_0 \cup D_1 \cup D_2$, we get
+\[
+  |B_1| = p_0 + p_1 + p_2 + d_0 + d_1 + d_2 < s_{\max} k + \sum_{t=0}^2 (q^{\max}_t - u_t) k + 3 \le \alpha k + 3,
+\]
+so $|B_1| \le \lfloor \alpha k \rfloor + 3$.
+By avoidability, pick $A_4 \in \cH$ disjoint from~$B_1$.
+Set $R_t := Q_t \cap A_4$ and $r_t := |R_t|/k$.
+Since $P_0 \cup P_1 \cup P_2 \subseteq B_1$ misses $A_4$, we have the exact identities $R_0 = A_3 \cap A_4$, $R_1 = A_2 \cap A_4$, and $R_2 = A_1 \cap A_4$.
+Consequently: (i) $r_t \in \mathcal{R}$ for $t = 0,1,2$; (ii) $|R_t| \le |Q_t \setminus D_t| \le \lfloor u_t k \rfloor \le u_t k$, so $r_t \le u_t$; and (iii) $R_0, R_1, R_2$ are pairwise disjoint subsets of $A_4$, so $r_0 + r_1 + r_2 \le 1$.
+
+In particular, if $\mathcal{R} \cap [0, u_t] = \emptyset$ for some~$t$, we obtain an immediate contradiction.
+Otherwise, let $S_0, S_1, S_2 \subseteq \{0,1,2\}$ be the Hall masks witnessing $(r_0, r_1, r_2)$.
+Every $2$-transversal $\{u,v\}$ of $\{A_1, A_2, A_3, A_4\}$ must have its $P_t$-vertex outside $A_4$, forcing its other vertex into $R_t$; hence all surviving $2$-transversals lie in $(P_0 \times R_0) \sqcup (P_1 \times R_1) \sqcup (P_2 \times R_2)$.
+For each active pair ($r_t > 0$), place the smaller of $(P_t, R_t)$ whole into every bin of $S_t$, and route the larger of $(P_t, R_t)$ across the bins of $S_t$ via Lemma~\ref{lem:hall3} with integer bin capacity $M = \lfloor \alpha k \rfloor + 1 > \alpha k$ (monotonicity in $p_t \le p^{\max}_t k$ and $r_t$ preserves all $3$-bin Hall inequalities).
+Picking $A_5, A_6, A_7 \in \cH$ avoiding the three resulting bins $B_2, B_3, B_4$ of sizes $\le M \le \lfloor \alpha k \rfloor + 3$ contradicts $P_7$.
+\end{proof}
+
+In our certificates, the $2$D domain $\{(r_0, r_1, r_2) \in \prod_{t=0}^2 (\mathcal{R} \cap [0, u_t]) : r_0 + r_1 + r_2 \le 1\}$ is verified completely continuously by an exact binary partition tree (\texttt{RTree}) over $(r_0, r_1)$: on each sub-rectangle $[r_{0,\mathrm{lo}}, r_{0,\mathrm{hi}}] \times [r_{1,\mathrm{lo}}, r_{1,\mathrm{hi}}]$, either $r_{0,\mathrm{lo}} + r_{1,\mathrm{lo}} > 1$ or $\mathcal{R} \cap [0, u_2] \cap [0, 1 - r_{0,\mathrm{lo}} - r_{1,\mathrm{lo}}] = \emptyset$ (pruned), or setting $r_{2,\mathrm{hi}} := \max(\mathcal{R} \cap [0, u_2] \cap [0, 1 - r_{0,\mathrm{lo}} - r_{1,\mathrm{lo}}])$ and checking the $3$-bin Hall condition at the single upper-bound point $(r_{0,\mathrm{hi}}, r_{1,\mathrm{hi}}, r_{2,\mathrm{hi}})$ certifies the entire sub-rectangle by monotonicity (dropping pair $t$ only when $r_{t,\mathrm{hi}} = 0$ identically).
+
+\begin{proposition}[Complete Case~4 Closure for Theorem~\ref{thm:r7}]\label{prop:case4}
+Let $k \ge 1$ and $\alpha = 173/200$.
+Suppose $\cH$ is $k$-uniform, $(\lfloor \alpha k \rfloor + 10)$-avoidable, satisfies $P_7$, and every pair $E, F \in \cH$ satisfies
+\[
+  \frac{|E \cap F|}{k} \in \left[0,\, \frac{7}{80}\right] \cup \left[\frac{21}{40},\, 1\right].
+\]
+Then $\cH$ yields a contradiction.
+\end{proposition}
+
+\begin{proof}
+Set $X_{\max} := \lfloor 7k/80 \rfloor$ and $M := \lfloor 173k/200 \rfloor + 1 > \alpha k$.
+If no pair $E, F \in \cH$ satisfies $|E \cap F| \le X_{\max}$, then every pair has $|E \cap F| \ge \lceil 21k/40 \rceil$; fixing any $A_1 \in \cH$ and taking $T \subseteq A_1$ of size $k - \lceil 21k/40 \rceil + 1 = \lfloor 19k/40 \rfloor + 1 \le \lfloor 173k/200 \rfloor + 10$ produces a transversal of $\cH$, contradicting avoidability.
+
+Hence we may choose $A_1, A_3 \in \cH$ maximizing $X := |A_1 \cap A_3|$ subject to $X \le X_{\max}$ (so $X \le 7k/80$).
+Apply Lemma~\ref{lem:polytope} to $(A_1, A_3)$ with $\gamma = 1/2$ and $\alpha = 173/200$ to obtain an edge $A_2 \in \cH$ forming a good triple $(A_1, A_2, A_3)$ with
+\begin{equation}\label{eq:c4-ub}
+  |A_1 \cap A_2|,\; |A_2 \cap A_3| \le k - \frac{\alpha k + X}{2} = \frac{227k - 200X}{400}, \qquad |A_1 \cap A_2| + |A_2 \cap A_3| \le k.
+\end{equation}
+Because $2 \cdot (21/40) > 1$, at least one of $|A_1 \cap A_2|, |A_2 \cap A_3|$ is at most $X_{\max}$.
+We distinguish two exhaustive subcases.
+
+\medskip
+\noindent\textbf{Subcase~4a: $|A_1 \cap A_2| \le X_{\max}$ and $|A_2 \cap A_3| \le X_{\max}$.}
+Set $B_1' := (A_1 \cap A_2) \cup (A_1 \cap A_3) \cup (A_2 \cap A_3)$, which has size $\le 3 X_{\max} \le \frac{21}{80} k \le \lfloor \alpha k \rfloor + 10$, and pick $A_4 \in \cH$ avoiding~$B_1'$.
+Then $R_1 = A_4 \cap A_1$, $R_2 = A_4 \cap A_2$, $R_3 = A_4 \cap A_3$ are pairwise disjoint subsets of $A_4$, so $|R_1| + |R_2| + |R_3| \le k$.
+Since $2 \cdot (21/40) > 1$, at most one $R_i$ exceeds $X_{\max}$ (say $|R_2|, |R_3| \le X_{\max}$ and $|R_1| \le k$).
+Assigning mask $\{0,1\}$ to the pair $(A_2 \cap A_3, R_1)$ and mask $\{2\}$ to both $(A_1 \cap A_3, R_2)$ and $(A_1 \cap A_2, R_3)$ satisfies the $3$-bin Hall conditions with bin capacity $69k/80 < \alpha k < M$ (bins $0,1$ hold $A_2 \cap A_3$ plus half of $R_1$, load $\le (\frac{7}{80} + \frac{1}{2})k = \frac{47}{80}k$; bin $2$ holds all of $A_1 \cap A_3, R_2, A_1 \cap A_2, R_3$, load $\le \frac{28}{80}k$).
+By Lemma~\ref{lem:hall3}, choosing $A_5, A_6, A_7$ avoiding the three resulting bins of sizes $\le \lfloor 69k/80 \rfloor + 1 \le \lfloor \alpha k \rfloor + 10$ contradicts~$P_7$.
+
+\medskip
+\noindent\textbf{Subcase~4b: One of $|A_1 \cap A_2|, |A_2 \cap A_3|$ is at least $21k/40$ and the other is at most $X_{\max}$.}
+Relabeling $(A_1, A_2, A_3)$ as a good triple $(E_1, E_2, E_3)$ so that $P_0 = E_1 \cap E_2$ is the large intersection, we have $|P_0| \ge 21k/40$, $|P_0| \le (227k - 200X)/400$ by~\eqref{eq:c4-ub}, and $|P_1|, |P_2| \le X$ (by maximality of $X$ among intersections $\le X_{\max}$).
+Observe that
+\[
+  |P_0| + |P_1| + |P_2| \le \frac{227k - 200X}{400} + 2X = \frac{227k + 600X}{400} \le \frac{227 + 600 \cdot \frac{7}{80}}{400}\,k = \frac{559}{800}\,k < \alpha k < M.
+\]
+Choose $B_1' \subseteq P_0 \cup E_3$ containing $P_0 \cup P_1 \cup P_2$ by padding with $\min(|Q_0|,\, M - (|P_0| + |P_1| + |P_2|))$ vertices from $Q_0 = E_3 \setminus (E_1 \cup E_2)$, so $|B_1'| \le M \le \lfloor \alpha k \rfloor + 10$, and pick $A_4 \in \cH$ disjoint from~$B_1'$.
+Set $C_1 := Q_2 \cap A_4 = E_1 \cap A_4$, $C_2 := Q_1 \cap A_4 = E_2 \cap A_4$, and $C_3 := Q_0 \cap A_4 = E_3 \cap A_4$.
+Since $C_1 \subseteq E_1 \setminus P_0$, we have $|C_1| \le k - |P_0| \le \frac{19}{40} k < \frac{21}{40} k$, so $|C_1| \le X_{\max}$ and hence $|C_1| \le X$ by maximality of~$X$; symmetrically $|C_2| \le X$.
+Moreover, since $P_0 \cap E_3 = \emptyset$ and $|Q_0| = k - |P_1| - |P_2|$,
+\[
+  |C_3| \le |Q_0 \setminus B_1'| = \max\bigl(0,\; |P_0| + k - M\bigr).
+\]
+Form three fixed bin cores $F_2 := P_0 \cup P_1 \cup C_2$, $F_3 := P_0 \cup P_2 \cup C_1$, and $F_4 := P_0$.
+Each satisfies $|F_j| \le |P_0| + 2X \le \frac{559}{800}k < M$.
+We claim that $C_3$ fits into the remaining capacity $(M - |F_2|) + (M - |F_3|) + (M - |F_4|)$ for \emph{every} $k \ge 1$.
+Indeed, if $|C_3| = 0$ this is immediate; otherwise $|C_3| \le |P_0| + k - M$, and it suffices to check $4|P_0| + k + 4X \le 4M$.
+By~\eqref{eq:c4-ub} and $X \le 7k/80$,
+\begin{align*}
+  4|P_0| + k + 4X
+  &\le \frac{227k - 200X}{100} + k + 4X
+   = \frac{327}{100}\,k + 2X \\
+  &\le \left(\frac{327}{100} + \frac{7}{40}\right) k
+   = \frac{689}{200}\,k < \frac{692}{200}\,k = 4\alpha k < 4M.
+\end{align*}
+Hence we can partition $C_3 = H_2 \sqcup H_3 \sqcup H_4$ with $|H_j| \le M - |F_j|$, set $B_j' := F_j \cup H_j$ (so $|B_j'| \le M \le \lfloor \alpha k \rfloor + 10$), and pick $A_5, A_6, A_7 \in \cH$ disjoint from $B_2', B_3', B_4'$.
+Any $2$-transversal $\{u,v\}$ of $\{E_1, E_2, E_3, A_4, A_5, A_6, A_7\}$ must lie in $(P_0 \times C_3) \sqcup (P_1 \times C_2) \sqcup (P_2 \times C_1)$: pairs in $P_1 \times C_2$ lie in $F_2 \subseteq B_2'$ (missing $A_5$), pairs in $P_2 \times C_1$ lie in $F_3 \subseteq B_3'$ (missing $A_6$), and a pair $(u,v) \in P_0 \times H_j$ lies in $B_j'$ (missing $A_{j+3}$), contradicting $P_7$.
+\end{proof}
+
+\begin{proposition}[Direct Closure for Theorem~\ref{thm:r8}]\label{prop:direct}
+Let $k \ge 1$.
+If $\cH$ is $k$-uniform and every pair $E, F \in \cH$ satisfies $|E \cap F| \ge \frac{17}{30} k$, then $\cH$ is not $(\lfloor 21k/25 \rfloor + 2)$-avoidable.
+\end{proposition}
+
+\begin{proof}
+Suppose $\cH$ is $(\lfloor 21k/25 \rfloor + 2)$-avoidable.
+Pick any $A_1 \in \cH$ (avoiding~$\emptyset$), set $q := \lceil 17k/30 \rceil \in \{1, \dots, k\}$, and choose $T \subseteq A_1$ of size $k - q + 1$.
+Since $1 - \frac{17}{30} = \frac{13}{30} < \frac{21}{25}$, we have $|T| = \lfloor 13k/30 \rfloor + 1 \le \lfloor 21k/25 \rfloor + 2$ for every $k \ge 1$.
+Picking $E \in \cH$ disjoint from~$T$ forces $A_1 \cap E \subseteq A_1 \setminus T$, whence $|A_1 \cap E| \le k - |T| = q - 1 < \lceil 17k/30 \rceil$, a contradiction.
+\end{proof}
+
+\section{Exact Certificates and Proof of \texorpdfstring{Theorems~\ref{thm:r7} and~\ref{thm:r8}}{Theorems 1.1 and 1.2}}\label{sec:certs}
+
+Both theorems are proved by an iterative elimination of closed rational intervals from the surviving normalized intersection set $\mathcal{R}_0 = [0, 1]$.
+At iteration~$t$, given the current surviving union $\mathcal{R}_{t-1}$ and a finite list of kill entries $([x_0, x_1], \gamma)$, we verify:
+\begin{enumerate}
+  \item $\mathcal{R}_{t-1} \subseteq \mathcal{R}_t \cup \bigcup [x_0, x_1]$ (exact interval coverage);
+  \item $x_1 \le \alpha$ and $\gamma \in [0, 1]$ for each kill entry; and
+  \item for every pair of surviving intervals $([b_0, b_1], [c_0, c_1]) \in \mathcal{R}_{t-1}^2$, a finite binary partition tree (\texttt{BoxTree}) decomposes $[x_0, x_1] \times [b_0, b_1] \times [c_0, c_1]$ into tightened sub-boxes, each closed by either polytope infeasibility (pruning via~\eqref{eq:polytope}), a single-mask static template (Proposition~\ref{prop:single}), a multi-mask primal static template (Proposition~\ref{prop:multi}, Theorem~\ref{thm:r7} only), or Adaptive Move~1 (Proposition~\ref{prop:adapt}, Theorem~\ref{thm:r7} only).
+\end{enumerate}
+
+To perform exact integer arithmetic without denominators in Lean~4, all coordinates are scaled by a single global integer $S$ ($S_7 = 4{,}096{,}000$ with $A_7 = 3{,}543{,}040 = \frac{173}{200} S_7$ for Theorem~\ref{thm:r7}; $S_8 = 24{,}000$ with $A_8 = 20{,}160 = \frac{21}{25} S_8$ for Theorem~\ref{thm:r8}).
+Every polytope upper-bound tightening step rounds \emph{upward} via integer ceiling ($\lceil \cdot / g_d \rceil$), guaranteeing an outer over-approximation of the exact continuous polytope~\eqref{eq:polytope}.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Complete template sets used in the kernel-verified proofs of Theorems~\ref{thm:r7} and~\ref{thm:r8}. Masks are written in decimal encoding $\sum_{j \in m} 2^j$ on $B=4$ bins ($\{0,1,2,3\}$) for $r=7$ and $B=5$ bins ($\{0,1,2,3,4\}$) for $r=8$.}\label{tab:templates}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Thm. & Type & Permutations used (bitmasks) & Max slots/bin \\
+\midrule
+Thm.~\ref{thm:r7} & Single-mask ($B=4$) & $(7, 10, 12),\; (10, 7, 12),\; (10, 12, 7)$ & Exact flow ($+1$) \\
+Thm.~\ref{thm:r7} & Multi-mask ($B=4$) & $\bigl(\{3,14\},\{5,14\},\{9,14\};\, \{2,5,9\},\{3,4,9\},\{3,5,8\}\bigr)$ & $9$ \\
+Thm.~\ref{thm:r7} & Multi-mask ($B=4$) & $3$ perms of $\bigl(\{6,12\},\{11\},\{10\};\, \{4,10\},\{1,2,8\},\{2,8\}\bigr)$ & $6$ \\
+Thm.~\ref{thm:r7} & Multi-mask ($B=4$) & $2$ perms of $\bigl(\{3,6\},\{3,5\},\{13\};\, \{2,5\},\{1,6\},\{1,4,8\}\bigr)$ & $7$ \\
+\midrule
+Thm.~\ref{thm:r8} & Single-mask ($B=5$) & $(19,20,24),\; (15,20,24),\; (13,22,24),\; (11,18,28),$ & Exact flow ($+1$) \\
+ & & $(12,23,24),\; (10,19,28),\; (9,17,30)$ & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Exact $7$-iteration intersection-spectrum bootstrap for Theorem~\ref{thm:r7} ($\alpha = 173/200$, $S_7 = 4{,}096{,}000$), terminating at $[0, 7/80] \cup [21/40, 1]$ and closed by Proposition~\ref{prop:case4}.}\label{tab:r7-trace}
+\begin{tabular}{@{}cll@{}}
+\toprule
+Iter & Killed intervals (with $\gamma$) & Surviving spectrum $\mathcal{R}_t$ \\
+\midrule
+1 & $[11/40,\, 3/8]\;(\frac{1}{2}),\; [33/80,\, 9/20]\;(\frac{1}{2})$ & $[0,\, 11/40] \cup [3/8,\, 33/80] \cup [9/20,\, 1]$ \\
+2 & $[19/80,\, 11/40]\;(\frac{1}{2}),\; [31/80,\, 33/80]\;(\frac{1}{2})$ & $[0,\, 19/80] \cup [3/8,\, 31/80] \cup [9/20,\, 1]$ \\
+3 & $[9/20,\, 19/40]\;(\frac{1}{2})$ & $[0,\, 19/80] \cup [3/8,\, 31/80] \cup [19/40,\, 1]$ \\
+4 & $[3/16,\, 19/80]\;(\frac{1}{2}),\; [3/8,\, 31/80]\;(\frac{1}{2})$ & $[0,\, 3/16] \cup [19/40,\, 1]$ \\
+5 & $[19/40,\, 39/80]\;(\frac{1}{2}),\; [39/80,\, 1/2]\;(\frac{1}{10}),\; [41/80,\, 21/40]\;(\frac{1}{20})$ & $[0,\, 3/16] \cup [1/2,\, 41/80] \cup [21/40,\, 1]$ \\
+6 & $[11/80,\, 3/16]\;(\frac{1}{2}),\; [1/2,\, 41/80]\;(\frac{1}{20})$ & $[0,\, 11/80] \cup [21/40,\, 1]$ \\
+7 & $[7/80,\, 11/80]\;(\frac{1}{2})$ & $[0,\, 7/80] \cup [21/40,\, 1]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Exact $4$-iteration intersection-spectrum bootstrap for Theorem~\ref{thm:r8} ($\alpha = 21/25$, $S_8 = 24{,}000$), terminating at $[17/30, 1]$ and closed directly by Proposition~\ref{prop:direct}.}\label{tab:r8-trace}
+\begin{tabular}{@{}cll@{}}
+\toprule
+Iter & Killed intervals (with $\gamma$) & Surviving spectrum $\mathcal{R}_t$ \\
+\midrule
+1 & $[1/3,\, 11/30]\;(\frac{7}{20}),\; [2/5,\, 13/30]\;(\frac{2}{5})$ & $[0,\, 1/3] \cup [11/30,\, 2/5] \cup [13/30,\, 1]$ \\
+2 & $[3/10,\, 1/3]\;(\frac{1}{2}),\; [11/30,\, 2/5]\;(\frac{2}{5}),\; [13/30,\, 1/2]\;(\frac{1}{2})$ & $[0,\, 3/10] \cup [1/2,\, 1]$ \\
+3 & $[1/6,\, 3/10]\;(\frac{1}{2}),\; [1/2,\, 8/15]\;(\frac{3}{20})$ & $[0,\, 1/6] \cup [8/15,\, 1]$ \\
+4 & $[0,\, 1/6]\;(\frac{1}{2}),\; [8/15,\, 17/30]\;(\frac{1}{2})$ & $[17/30,\, 1]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{proof}[Proof of Theorem~\ref{thm:r7}]
+Let $k \ge 1$ and let $\cH$ be a $k$-uniform hypergraph satisfying $P_7$ (or $P_7^{\mathrm{dist}}$).
+Suppose for contradiction that $\cH$ has no transversal of size at most $\lfloor 173k/200 \rfloor + 10$; then $\cH$ is $(\lfloor 173k/200 \rfloor + 10)$-avoidable, and by Lemma~\ref{lem:distinct} (since $\lfloor 173k/200 \rfloor + 10 \ge 10 \ge 6$), $\cH$ satisfies $P_7$ under either convention.
+Initially every pair $E, F \in \cH$ has $|E \cap F|/k \in \mathcal{R}_0 = [0,1]$.
+Applying the seven kernel-verified iterations in Table~\ref{tab:r7-trace} (using the $9$ templates in Table~\ref{tab:templates}, totaling $30$ single-mask leaves covering $240$ corners, $32$ multi-mask direct primal leaves covering $256$ corners, $908$ Adaptive Move~1 leaves covering $3{,}002$ $3$-bin Hall leaves and $140$ $r$-prunes, and $59$ polytope-pruned leaves) restricts all pairwise intersections to $\mathcal{R}_7 = [0, 7/80] \cup [21/40, 1]$.
+Proposition~\ref{prop:case4} then derives a contradiction.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:r8}]
+Let $k \ge 1$ and let $\cH$ be a $k$-uniform hypergraph satisfying $P_8$.
+Suppose $\cH$ is $(\lfloor 21k/25 \rfloor + 2)$-avoidable.
+Applying the four kernel-verified iterations in Table~\ref{tab:r8-trace} (using only the $7$ single-mask $5$-bin templates in Table~\ref{tab:templates}, totaling $450$ single-mask leaves covering $3{,}600$ corners and $29$ polytope-pruned leaves, with zero multi-mask leaves and zero adaptive steps) restricts all pairwise intersections to $\mathcal{R}_4 = [17/30, 1]$.
+Proposition~\ref{prop:direct} then derives a contradiction.
+Under $P_8^{\mathrm{dist}}$, if $\cH$ has no transversal of size at most $\max(7, \lfloor 21k/25 \rfloor + 2)$, then $\cH$ is $\max(7, \lfloor 21k/25 \rfloor + 2)$-avoidable, hence satisfies $P_8$ by Lemma~\ref{lem:distinct} (since $\max(7, \dots) \ge 7 = 8 - 1$) and is $(\lfloor 21k/25 \rfloor + 2)$-avoidable, yielding the same contradiction.
+\end{proof}
+
+\section{Lean~4 Formalization and Independent Exact Verification}\label{sec:formal}
+
+To guarantee complete elimination of case-analysis gaps, discrete-sampling artifacts, or floating-point rounding errors, both Theorem~\ref{thm:r7} and Theorem~\ref{thm:r8} are certified through two completely independent verification pipelines distributed in the companion release artifact:
+
+\begin{enumerate}
+  \item \textbf{Pure Lean~4 Core Formalization (\texttt{lean/}, Lean~4.16.0):}
+  The package has \emph{zero} external dependencies (no Mathlib import), compiles from scratch via \texttt{lake build}, contains zero \texttt{sorry} placeholders, zero custom axioms, zero warnings, and zero uses of \texttt{native\_decide} or compiler-trusting tactics.
+  Every certificate check (\texttt{CertR8.lean} and \texttt{CertR7Iter1..7.lean}) is proved strictly by kernel reduction (\texttt{by decide}).
+  Executing \texttt{\#print axioms} confirms that all four top-level theorems (\path{erdos644_r7}, \path{erdos644_r7_distinct}, \path{erdos644_r8}, and \path{erdos644_r8_distinct}) depend solely on the three standard Lean axioms \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}.
+  \item \textbf{Standalone Zero-Float Python Verifier (\texttt{verify\_all.py}):}
+  A self-contained Python~3 standard-library script (running cleanly under \texttt{python3 -I verify\_all.py} in under one second) with \emph{zero} floating-point arithmetic anywhere in the file.
+  Using exact \texttt{fractions.Fraction} arithmetic, it independently validates every template bitmask, every interval cover, every polytope tightening, all $3{,}600$ single-mask corners for Theorem~\ref{thm:r8}, all $240$ single-mask corners, $256$ explicit primal multi-mask corners, and $3{,}002$ adaptive Hall leaves for Theorem~\ref{thm:r7}, plus all finite-$k$ Case~4 and Direct Closure inequalities.
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Summary of the pure Lean~4 core formalization and independent zero-float Python verification.}\label{tab:verify}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Artifact / Module & Contents & Verification \\
+\midrule
+\path{Erdos644/Basic.lean} & List-sets, $P_r$, Lemmas~\ref{lem:distinct}, \ref{lem:polytope}, \ref{lem:hall3}, $8$-corner & Kernel-checked \\
+\path{Erdos644/StaticTemplates.lean} & Props.~\ref{prop:single} ($B$-bin single-mask) \& \ref{prop:multi} ($4$-bin primal) & Kernel-checked \\
+\path{Erdos644/AdaptiveAndCase4.lean} & Prop.~\ref{prop:adapt} (Adaptive Move~1), Prop.~\ref{prop:case4}, Prop.~\ref{prop:direct} & Kernel-checked \\
+\path{Erdos644/Checker.lean} & Pure-\texttt{Nat} \texttt{tightenBox}, interval cover, tree soundness & Kernel-checked \\
+\path{Erdos644/CertR7Base.lean} & Scale ($S_7 = 4{,}096{,}000$) and $9$ templates for Thm.~\ref{thm:r7} & Kernel-checked \\
+\path{Erdos644/CertR7Iter1..7.lean} & $7$-iter certificate for Thm.~\ref{thm:r7} & \texttt{by decide} \\
+\path{Erdos644/CertR8.lean} & $4$-iter certificate for Thm.~\ref{thm:r8} ($S_8 = 24{,}000$) & \texttt{by decide} \\
+\path{Erdos644/Main.lean} & \path{erdos644_r7(_distinct)}, \path{erdos644_r8(_distinct)} & Standard axioms \\
+\path{verify_all.py} & Zero-float \texttt{fractions.Fraction} verifier (Thms.~\ref{thm:r7} \&~\ref{thm:r8}) & Passes ($<1$\,s) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Concluding Remarks}\label{sec:remarks}
+
+Two natural questions arise from our methodology.
+First, our intersection-spectrum bootstrap for $r = 7$ is close to its intrinsic ceiling under $1$-step adaptive $g = 0$ good-triple covering: the equilateral good triple $(3/8, 3/8, 3/8)$ already forces a static $4$-bin load of $33/40 = 0.825$, and more fundamentally, the parity construction of Fon-Der-Flaass, Kostochka, and Woodall~\cite{FDFKW99} realizes pairwise intersection ratios densely across $[1/4, 1]$.
+Consequently, no argument that eliminates intervals solely from the pairwise intersection spectrum can reach the conjectured $3k/4$ threshold; reaching $3k/4$ will require genuinely global hypergraph structure.
+
+Second, for $r = 8$, Theorem~\ref{thm:r8} narrows the unrestricted asymptotic interval to
+\[
+  0.5469 \approx \frac{1}{\sqrt{8}-1} \le \liminf_{k \to \infty} \frac{f(k,8)}{k} \le \limsup_{k \to \infty} \frac{f(k,8)}{k} \le \frac{21}{25} = 0.840,
+\]
+where the lower bound is the complete-hypergraph counting bound of Buci\'c, Kor\'andi, and Sudakov~\cite[Theorem~5.7]{BKS21}.
+Allowing multi-mask $5$-bin static templates and $4$-bin Adaptive Move~1 (which Theorem~\ref{thm:r8} did not even need) should tighten the upper bound on $f(k,8)$ further while retaining exact rational certifiability.
+
+{\raggedright
+\begin{thebibliography}{9}
+
+\bibitem{Bloom}
+T.~F.~Bloom,
+\emph{Erd\H{o}s Problems}, Problem~\#644,
+\url{https://www.erdosproblems.com/644} (accessed December 2026).
+
+\bibitem{BKS21}
+M.~Buci\'c, D.~Kor\'andi, and B.~Sudakov,
+\emph{Covering graphs by monochromatic trees and Helly-type results for hypergraphs},
+Combinatorica \textbf{41} (2021), no.~3, 319--352.
+\href{https://doi.org/10.1007/s00493-020-4292-9}{\texttt{doi:10.1007/s00493-020-4292-9}}.
+
+\bibitem{dMU21}
+L.~de Moura and S.~Ullrich,
+\emph{The Lean 4 Theorem Prover and Programming Language},
+in \emph{Automated Deduction -- CADE 28},
+Lecture Notes in Comput. Sci. \textbf{12699}, Springer, 2021, pp.~625--635.
+\href{https://doi.org/10.1007/978-3-030-79876-5_37}{\texttt{doi:10.1007/978-3-030-79876-5\_37}}.
+
+\bibitem{Er97}
+P.~Erd\H{o}s,
+\emph{Some recent problems and results in graph theory},
+Discrete Math. \textbf{164} (1997), no.~1--3, 81--85.
+\href{https://doi.org/10.1016/S0012-365X(96)00044-1}{\texttt{doi:10.1016/S0012-365X(96)00044-1}}.
+
+\bibitem{EFKT92}
+P.~Erd\H{o}s, D.~Fon-Der-Flaass, A.~V.~Kostochka, and Zs.~Tuza,
+\emph{Small transversals in uniform hypergraphs},
+Siberian Adv. Math. \textbf{2} (1992), no.~1, 82--88.
+
+\bibitem{EHT91}
+P.~Erd\H{o}s, A.~Hajnal, and Zs.~Tuza,
+\emph{Local constraints ensuring small representing sets},
+J. Combin. Theory Ser. A \textbf{58} (1991), no.~1, 78--84.
+\href{https://doi.org/10.1016/0097-3165(91)90074-Q}{\texttt{doi:10.1016/0097-3165(91)90074-Q}}.
+
+\bibitem{FDFKW99}
+D.~G.~Fon-Der-Flaass, A.~V.~Kostochka, and D.~R.~Woodall,
+\emph{Transversals in uniform hypergraphs with property $(7,2)$},
+Discrete Math. \textbf{207} (1999), no.~1--3, 277--284.
+\href{https://doi.org/10.1016/S0012-365X(99)00114-4}{\texttt{doi:10.1016/S0012-365X(99)00114-4}}.
+
+\bibitem{Jiang26}
+E.~H.~Jiang, J.~Zhang, J.~Yu, J.~Lu, Z.~Zhang, et al.,
+\emph{Continual Graph Memory and Community Infrastructure for AI-Assisted Mathematical Discovery},
+preprint, \href{https://arxiv.org/abs/2610.02945}{\texttt{arXiv:2610.02945v2}} (2026);
+companion repository \url{https://github.com/uclanlp/continual-graph-memory}.
+
+\bibitem{Kos02}
+A.~V.~Kostochka,
+\emph{Transversals in uniform hypergraphs with property $(p,2)$},
+Combinatorica \textbf{22} (2002), no.~2, 275--285.
+\href{https://doi.org/10.1007/s004930200013}{\texttt{doi:10.1007/s004930200013}}.
+
+\end{thebibliography}
+}
+
+\end{document}

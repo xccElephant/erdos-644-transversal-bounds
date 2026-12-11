@@ -1,0 +1,45 @@
+name: Verify Exact Certificates and Lean 4 Formalization
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify-python-and-checksums:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify SHA-256 checksums
+        run: sha256sum -c SHA256SUMS.txt
+      - name: Run zero-float exact rational verifier
+        run: python3 -I verify_all.py
+
+  verify-lean4:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan and Lean 4 toolchain
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build Lean 4 formalization from scratch
+        working-directory: lean
+        run: lake build
+      - name: Verify zero sorry/native_decide and print axioms
+        working-directory: lean
+        run: |
+          ! grep -rnE '(^|[^[:alnum:]_])(sorry|axiom|native_decide|unsafe|implemented_by|extern|partial)([^[:alnum:]_]|$)' Erdos644.lean Erdos644/
+          AXIOMS=$(lake env lean --stdin <<'EOF'
+          import Erdos644
+          #print axioms Erdos644.erdos644_r7
+          #print axioms Erdos644.erdos644_r7_distinct
+          #print axioms Erdos644.erdos644_r8
+          #print axioms Erdos644.erdos644_r8_distinct
+          EOF
+          )
+          echo "$AXIOMS"
+          echo "$AXIOMS" | grep -q "'Erdos644.erdos644_r7' depends on axioms: \[propext, Classical.choice, Quot.sound\]"
+          echo "$AXIOMS" | grep -q "'Erdos644.erdos644_r7_distinct' depends on axioms: \[propext, Classical.choice, Quot.sound\]"
+          echo "$AXIOMS" | grep -q "'Erdos644.erdos644_r8' depends on axioms: \[propext, Classical.choice, Quot.sound\]"
+          echo "$AXIOMS" | grep -q "'Erdos644.erdos644_r8_distinct' depends on axioms: \[propext, Classical.choice, Quot.sound\]"

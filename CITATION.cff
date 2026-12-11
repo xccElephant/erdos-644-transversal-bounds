@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use this preprint, Lean 4 formalization, or zero-float exact rational verifier, please cite this work as below."
+type: software
+title: "Kernel-Verified Transversal Upper Bounds for Uniform Hypergraphs with Properties (7,2) and (8,2)"
+version: 1.0.0
+date-released: 2026-12-11
+license: MIT
+repository-code: "https://github.com/xccElephant/erdos-644-transversal-bounds"
+authors:
+  - family-names: Xiang
+    given-names: Chucheng
+    email: xcc2020@mail.ustc.edu.cn
+    orcid: "0009-0000-3310-5528"
+keywords:
+  - hypergraph transversals
+  - Erdos Problem 644
+  - property (7,2)
+  - property (8,2)
+  - exact rational certificates
+  - Lean 4 formalization
+  - extremal set theory
