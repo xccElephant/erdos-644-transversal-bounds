@@ -37,7 +37,7 @@
 
 \begin{abstract}
 For integers $k \ge 1$ and $r \ge 3$, let $f(k,r)$ denote the maximum transversal number $\tau(\cH)$ over all $k$-uniform hypergraphs $\cH$ with the $(r,2)$-transversal property, meaning that every subfamily of at most $r$ edges admits a transversal of size at most~$2$.
-Erd\H{o}s, Fon-Der-Flaass, Kostochka, and Tuza (1992) determined $f(k,r)$ exactly for $3 \le r \le 6$, and Fon-Der-Flaass, Kostochka, and Woodall (1999) proved $f(k,7) \le \lceil 7k/8 \rceil$ for $k \ge 8$ while establishing the parity lower bound $f(4m,7) \ge 3m+1$ for $m \ge 10$; whether $f(k,7) = (3/4 + o(1))k$ remains open (Erd\H{o}s Problem~\#644).
+Erd\H{o}s, Fon-Der-Flaass, Kostochka, and Tuza (1992) determined $f(k,r)$ exactly for $3 \le r \le 6$ and $k \ge 2$ (with $f(1,r) = 2$), and Fon-Der-Flaass, Kostochka, and Woodall (1999) proved $f(k,7) \le \lceil 7k/8 \rceil$ for $k \ge 8$ while establishing the parity lower bound $f(4m,7) \ge 3m+1$ for $m \ge 10$; whether $f(k,7) = (3/4 + o(1))k$ remains open (Erd\H{o}s Problem~\#644).
 
 We prove two unconditional, all-$k$ upper bounds via an exact polytope-clipped intersection-spectrum bootstrap combining static bitmask templates, direct primal $8$-corner convexity, exact $3$-supply integer Hall flows, and $1$-step adaptive bipartite covering:
 \begin{enumerate}
@@ -45,7 +45,7 @@ We prove two unconditional, all-$k$ upper bounds via an exact polytope-clipped i
   \item $f(k,8) \le \lfloor 21k/25 \rfloor + 2$ for all $k \ge 1$ (under the at-most-$8$-edges convention, and $\max(7,\allowbreak \lfloor 21k/25 \rfloor + 2)$ under strictly-$8$-distinct-edges, hence $\lfloor 21k/25 \rfloor + 2$ for all $k \ge 6$).
 \end{enumerate}
 Both theorems are completely formalized in standalone pure Lean~4 core (zero external dependencies, zero \texttt{sorry}, zero \texttt{native\_decide}, verified strictly by kernel reduction using only the standard axioms \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}), and independently cross-checked by a self-contained zero-float Python verifier (\texttt{fractions.Fraction}).
-Theorem~1 provides the first complete, zero-gap, machine-verified improvement over the $7k/8$ bound of Fon-Der-Flaass, Kostochka, and Woodall (1999) for all $k \ge 1$, while Theorem~2 establishes a new certified fixed-$r$ upper bound for $r = 8$ strictly below $6/7$.
+Theorem~1 holds unconditionally for all $k \ge 1$ and provides the first complete, zero-gap, machine-verified asymptotic improvement over the $7/8$ coefficient of Fon-Der-Flaass, Kostochka, and Woodall (1999) (strictly improving $\lceil 7k/8 \rceil$ for all $k \ge 1001$), while Theorem~2 holds for all $k \ge 1$ and establishes a new certified fixed-$r$ upper bound for $r = 8$ with leading coefficient $21/25 = 0.840 < 6/7$ (strictly improving $\lceil 7k/8 \rceil$ for all $k \ge 57$).
 \end{abstract}
 
 \noindent\textbf{MSC 2020:} 05C65 (Hypergraphs), 05D05 (Extremal set theory), 68V20 (Formalization of mathematics in connection with theorem provers).
@@ -60,14 +60,15 @@ Following Erd\H{o}s, Hajnal, and Tuza~\cite{EHT91} and Erd\H{o}s, Fon-Der-Flaass
 Let $f(k,r)$ (respectively $f^{\mathrm{dist}}(k,r)$) denote the maximum of $\tau(\cH)$ over all $k$-uniform hypergraphs $\cH$ with property $P_r$ (respectively $P_r^{\mathrm{dist}}$).
 Note that $P_r$ and $P_r^{\mathrm{dist}}$ coincide whenever $|\cH| \ge r$, and in particular whenever $\tau(\cH) \ge r$.
 
-Erd\H{o}s, Fon-Der-Flaass, Kostochka, and Tuza~\cite{EFKT92} (see also Erd\H{o}s~\cite[Section~16]{Er97}) determined the exact values
+Erd\H{o}s, Fon-Der-Flaass, Kostochka, and Tuza~\cite{EFKT92} (see also Erd\H{o}s~\cite[Section~16]{Er97} and~\cite{FDFKW99}, both working under the convention $k \ge 2$) determined the exact values
 \[
   f(k,3) = 2k, \qquad
   f(k,4) = \left\lceil \frac{3k}{2} \right\rceil, \qquad
   f(k,5) = \left\lceil \frac{5k}{4} \right\rceil, \qquad
-  f(k,6) = k
+  f(k,6) = k \qquad (k \ge 2),
 \]
-(noting that the online catalogue entry~\cite{Bloom} inadvertently prints floors rather than ceilings for $r=4,5$; for $k=3$, the complete $3$-graph on $7$ vertices already has $P_4$ and transversal number~$5$).
+whereas for $k = 1$, two disjoint singletons form a $1$-uniform hypergraph satisfying $P_r$ with transversal number~$2$, giving $f(1,r) = 2$ for all $r \ge 3$ (so $f(1,6) = 2 > 1$, while the expressions for $r = 3,4,5$ also agree at $k = 1$).
+We also note that the online catalogue entry~\cite{Bloom} inadvertently prints floors rather than ceilings for $r=4,5$; for $k=3$, the complete $3$-graph on $7$ vertices already has $P_4$ and transversal number~$5$.
 They posed two well-known open questions, catalogued as Erd\H{o}s Problem~\#644~\cite{Bloom}:
 \begin{enumerate}
   \item Is it true that $f(k,7) = (3/4 + o(1))k$ as $k \to \infty$?
@@ -83,7 +84,8 @@ Neither~\cite{Kos02} nor~\cite{BKS21} improves~\eqref{eq:fdfkw} for fixed $r = 7
 
 \subsection{Main Results and Literature Positioning}
 
-Our main results establish kernel-verified, all-$k$ upper bounds strictly improving~\eqref{eq:fdfkw} for both $r = 7$ and $r = 8$.
+Our main results establish kernel-verified upper bounds valid for all $k \ge 1$ that strictly improve the asymptotic coefficient $7/8$ of~\eqref{eq:fdfkw} for both $r = 7$ and $r = 8$.
+Because of the explicit additive constants ($+10$ and $+2$), these bounds do not beat~\eqref{eq:fdfkw} pointwise for small~$k$ (for instance, at $k = 8$, Theorem~\ref{thm:r7} yields~$16$ and Theorem~\ref{thm:r8} yields~$8$, versus $\lceil 7 \cdot 8 / 8 \rceil = 7$); they strictly improve $\lceil 7k/8 \rceil$ for all $k \ge 1001$ ($r = 7$) and all $k \ge 57$ ($r = 8$).
 
 \begin{theorem}\label{thm:r7}
 For every integer $k \ge 1$ and every (finite or infinite) $k$-uniform hypergraph $\cH$ satisfying property $P_7$---or, more generally, property $P_7^{\mathrm{dist}}$---we have
@@ -103,9 +105,9 @@ In particular, $\limsup_{k \to \infty} f(k,8)/k \le \frac{21}{25} = 0.840$.
 \end{theorem}
 
 \begin{remark}[Concurrent work]\label{rem:concurrent}
-A concurrent preprint by Jiang et al.~\cite{Jiang26} (\texttt{arXiv:2610.02945v2}, companion repository \path{uclanlp/continual-graph-memory}, file \path{results/erdos_644.pdf}) reports an AI-proposed outline claiming $f(k,7) \le \lceil (6k+3)/7 \rceil + 1$ for $k \ge 150$ ($\limsup \le 6/7 \approx 0.85714$).
+A concurrent preprint by Jiang et al.~\cite{Jiang26} (\texttt{arXiv:2610.02945v2}, companion repository \path{uclanlp/continual-graph-memory}, file \path{results/erdos_644.pdf}) reports a proposed outline claiming $f(k,7) \le \lceil (6k+3)/7 \rceil + 1$ for $k \ge 150$ ($\limsup \le 6/7 \approx 0.85714$).
 As that preprint and its repository explicitly note, its status is unformalized and unrefereed, and the covering case trees in its Section~4 are outlined verbally rather than expanded leaf by leaf (for instance, the Section~4.2 proof sketch of Lemma~3.2 starts from a pair of size $s \in (u, U]$ and a greatest pair size $\ell \le u$ without specifying minimality of $s$ in $(u, U]$ or expanding the resulting covering trees).
-By contrast, Theorem~\ref{thm:r7} provides the \emph{first complete, zero-gap, kernel-verified Lean~4 improvement} over Fon-Der-Flaass, Kostochka, and Woodall~\cite{FDFKW99}, holding unconditionally for all $k \ge 1$ with an explicit additive constant~$+10$ and using only $4$ canonical static templates ($9$ permutations) together with $1$-step adaptive $3$-bin Hall covering.
+By contrast, Theorem~\ref{thm:r7} provides the \emph{first complete, zero-gap, kernel-verified Lean~4 asymptotic improvement} over the $7/8$ coefficient of Fon-Der-Flaass, Kostochka, and Woodall~\cite{FDFKW99}, holding unconditionally for all $k \ge 1$ with an explicit additive constant~$+10$ (strictly improving $\lceil 7k/8 \rceil$ for all $k \ge 1001$) and using only $4$ canonical static templates ($9$ permutations) together with $1$-step adaptive $3$-bin Hall covering.
 Furthermore, Theorem~\ref{thm:r8} gives a kernel-verified fixed-$r$ upper bound for $r = 8$ strictly below $6/7$ that is completely uncontested in the literature, uses only $7$ single-mask $5$-bin static templates (zero adaptive steps and zero Case~4 closure), and attains an additive constant of~$+2$ for all $k \ge 1$.
 \end{remark}
 
@@ -499,8 +501,8 @@ To guarantee complete elimination of case-analysis gaps, discrete-sampling artif
   Every certificate check (\texttt{CertR8.lean} and \texttt{CertR7Iter1..7.lean}) is proved strictly by kernel reduction (\texttt{by decide}).
   Executing \texttt{\#print axioms} confirms that all four top-level theorems (\path{erdos644_r7}, \path{erdos644_r7_distinct}, \path{erdos644_r8}, and \path{erdos644_r8_distinct}) depend solely on the three standard Lean axioms \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}.
   \item \textbf{Standalone Zero-Float Python Verifier (\texttt{verify\_all.py}):}
-  A self-contained Python~3 standard-library script (running cleanly under \texttt{python3 -I verify\_all.py} in under one second) with \emph{zero} floating-point arithmetic anywhere in the file.
-  Using exact \texttt{fractions.Fraction} arithmetic, it independently validates every template bitmask, every interval cover, every polytope tightening, all $3{,}600$ single-mask corners for Theorem~\ref{thm:r8}, all $240$ single-mask corners, $256$ explicit primal multi-mask corners, and $3{,}002$ adaptive Hall leaves for Theorem~\ref{thm:r7}, plus all finite-$k$ Case~4 and Direct Closure inequalities.
+  A self-contained Python~3 standard-library script with \emph{zero} floating-point arithmetic and \emph{zero} \texttt{assert}-only checks (all checks raise \texttt{ValueError} unconditionally, so running under \texttt{python3 -I} and \texttt{python3 -I -O} executes identical validations in under one second).
+  Using exact \texttt{fractions.Fraction} arithmetic, it independently validates every template bitmask, every interval cover, every polytope tightening, all $3{,}600$ single-mask corners for Theorem~\ref{thm:r8}, all $240$ single-mask corners, $256$ explicit primal multi-mask corners, and $3{,}002$ adaptive Hall leaves for Theorem~\ref{thm:r7}, and the exact rational Case~4 and Direct Closure inequalities establishing the universal all-$k \ge 1$ bounds symbolically (supplemented by an explicit integer spot-check for $1 \le k \le 500$ and a negative regression suite in \path{tests/test_regression.py}).
 \end{enumerate}
 
 \begin{table}[t]
@@ -519,7 +521,8 @@ Artifact / Module & Contents & Verification \\
 \path{Erdos644/CertR7Iter1..7.lean} & $7$-iter certificate for Thm.~\ref{thm:r7} & \texttt{by decide} \\
 \path{Erdos644/CertR8.lean} & $4$-iter certificate for Thm.~\ref{thm:r8} ($S_8 = 24{,}000$) & \texttt{by decide} \\
 \path{Erdos644/Main.lean} & \path{erdos644_r7(_distinct)}, \path{erdos644_r8(_distinct)} & Standard axioms \\
-\path{verify_all.py} & Zero-float \texttt{fractions.Fraction} verifier (Thms.~\ref{thm:r7} \&~\ref{thm:r8}) & Passes ($<1$\,s) \\
+\path{verify_all.py} & Zero-float \texttt{fractions.Fraction} verifier (zero \texttt{assert}) & Passes (\texttt{-I}/\texttt{-O}) \\
+\path{tests/test_regression.py} & Positive \& negative regression suite (\texttt{-I} and \texttt{-I -O}) & Passes (\texttt{-I}/\texttt{-O}) \\
 \bottomrule
 \end{tabular}
 \end{table}

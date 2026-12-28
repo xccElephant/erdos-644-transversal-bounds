@@ -12,14 +12,17 @@ for Erdős Problem #644 Transversal Upper Bounds:
 
 Verification guarantees:
   - ZERO floating-point arithmetic anywhere in the script (strictly pure fractions.Fraction / int).
+  - ZERO `assert`-only checks: every validation uses `require(...)` raising `ValueError`, so
+    `python3 -I verify_all.py` and `python3 -I -O verify_all.py` execute identical checks.
   - ZERO external dependencies (runs cleanly via `python3 -I verify_all.py`).
   - Combinatorial bitmask validation of all templates from scratch.
   - Exact rational verification of every iteration, interval cover, polytope prune/tightening,
     single-mask B-bin Hall static leaf (all 8 corners), multi-mask 4-bin direct primal static leaf
     (all 8 corners, explicit nonnegative rational primal weights — zero reliance on LP duality),
     Adaptive Move 1 2D r-tree leaf (3-bin Hall dropping pair i ONLY when r_i == Fraction(0)),
-    Case 4a & Case 4b closure (Theorem 1), Direct closure (Theorem 2), and all-k >= 1 finite
-    integer rounding constants.
+    symbolic all-k >= 1 Case 4a/4b (Theorem 1) and Direct Closure (Theorem 2) rational inequalities
+    (supplemented by an explicit integer spot-check for k = 1..500; universal all-k soundness is
+    established by the symbolic rational inequalities and the pure Lean 4 kernel proofs).
 """
 import base64
 import json
@@ -232,13 +235,26 @@ CERT_ZLIB_B64 = (
 )
 
 
+def require(cond: bool, msg: str) -> None:
+    if not cond:
+        raise ValueError(msg)
+
+
+def require_int(val, label: str) -> int:
+    require(type(val) is int, f"{label} must be an exact int, got {type(val).__name__}")
+    return val
+
+
 def has_bit(m: int, j: int) -> bool:
     return ((m >> j) & 1) == 1
 
 
 def load_certificates() -> dict:
     raw = zlib.decompress(base64.b64decode(CERT_ZLIB_B64))
-    return json.loads(raw.decode("utf-8"))
+    certs = json.loads(raw.decode("utf-8"))
+    require(isinstance(certs, dict) and set(certs.keys()) == {"r7", "r8"},
+            f"Unexpected certificate keys: {sorted(certs.keys()) if isinstance(certs, dict) else type(certs).__name__}")
+    return certs
 
 
 # ==============================================================================
@@ -246,31 +262,36 @@ def load_certificates() -> dict:
 # ==============================================================================
 
 def validate_single_mask_template(ms, B: int) -> None:
-    assert len(ms) == 3
-    m0, m1, m2 = ms
+    require(isinstance(ms, (list, tuple)) and len(ms) == 3,
+            f"Single-mask template must have length 3, got {ms!r}")
+    m0, m1, m2 = (require_int(m, "single mask") for m in ms)
     for m in (m0, m1, m2):
-        assert 1 <= m < (1 << B), f"Invalid mask {m} for B={B}"
-    assert (m0 & m1) != 0 and (m0 & m2) != 0 and (m1 & m2) != 0, f"Non-intersecting masks {ms}"
+        require(1 <= m < (1 << B), f"Invalid mask {m} for B={B}")
+    require((m0 & m1) != 0 and (m0 & m2) != 0 and (m1 & m2) != 0,
+            f"Non-intersecting masks {ms}")
 
 
 def validate_multi_mask_template(Ms) -> int:
-    assert len(Ms) == 6
+    require(isinstance(Ms, (list, tuple)) and len(Ms) == 6,
+            f"Multi-mask template must have 6 atom lists, got {Ms!r}")
     for a in range(6):
-        assert len(Ms[a]) >= 1
+        require(isinstance(Ms[a], (list, tuple)) and len(Ms[a]) >= 1,
+                f"Multi-mask atom {a} must be a nonempty list")
         for m in Ms[a]:
-            assert 1 <= m < 16
+            mi = require_int(m, f"multi mask atom {a}")
+            require(1 <= mi < 16, f"Invalid 4-bin mask {mi} in atom {a}")
     for i in range(3):
         for j in range(i + 1, 3):
             for m1 in Ms[i]:
                 for m2 in Ms[j]:
-                    assert (m1 & m2) != 0
+                    require((m1 & m2) != 0, f"Disjoint P-masks {m1}, {m2} in atoms {i}, {j}")
         for m1 in Ms[i]:
             for m2 in Ms[3 + i]:
-                assert (m1 & m2) != 0
+                require((m1 & m2) != 0, f"Disjoint P/Q-masks {m1}, {m2} in atoms {i}, {3 + i}")
     max_bin_cnt = 0
     for b in range(4):
         cnt = sum(1 for a in range(6) for m in Ms[a] if has_bit(m, b))
-        assert cnt <= 9, f"Bin {b} has {cnt} > 9 masks"
+        require(cnt <= 9, f"Bin {b} has {cnt} > 9 masks")
         if cnt > max_bin_cnt:
             max_bin_cnt = cnt
     return max_bin_cnt
@@ -278,18 +299,18 @@ def validate_multi_mask_template(Ms) -> int:
 
 def verify_single_mask_hall_exact(ms, B: int, p, q, alpha: Fraction) -> None:
     """Exact Fraction verification of 3-supply-to-B-bin Hall conditions."""
-    f = [sum(p[i] for i in range(3) if has_bit(ms[i], j)) for j in range(B)]
+    f = [sum((p[i] for i in range(3) if has_bit(ms[i], j)), F0) for j in range(B)]
     for j in range(B):
-        assert f[j] <= alpha, f"Fixed bin {j} load {f[j]} > {alpha}"
+        require(f[j] <= alpha, f"Fixed bin {j} load {f[j]} > {alpha}")
     cap = [alpha - f[j] for j in range(B)]
     for mask_S in range(1, 8):
-        need = sum(q[i] for i in range(3) if has_bit(mask_S, i))
+        need = sum((q[i] for i in range(3) if has_bit(mask_S, i)), F0)
         U = 0
         for i in range(3):
             if has_bit(mask_S, i):
                 U |= ms[i]
-        avail = sum(cap[j] for j in range(B) if has_bit(U, j))
-        assert need <= avail, f"Hall condition failed on S={mask_S}: {need} > {avail}"
+        avail = sum((cap[j] for j in range(B) if has_bit(U, j)), F0)
+        require(need <= avail, f"Hall condition failed on S={mask_S}: {need} > {avail}")
 
 
 def verify_single_mask_box_exact(ms, B: int, x0: Fraction, x1: Fraction,
@@ -311,7 +332,8 @@ def verify_multi_mask_primal_box_exact(Ms, w8_int, S: int, x0: Fraction, x1: Fra
                                        b0: Fraction, b1: Fraction, c0: Fraction, c1: Fraction,
                                        alpha: Fraction) -> int:
     """Direct exact rational PRIMAL verification of all 8 corners (zero LP duality trust!)."""
-    assert len(w8_int) == 8
+    require(isinstance(w8_int, (list, tuple)) and len(w8_int) == 8,
+            f"Multi-mask primal leaf must specify 8 corner weight vectors, got {len(w8_int) if isinstance(w8_int, (list, tuple)) else type(w8_int).__name__}")
     flat = [(a, mu) for a in range(6) for mu in Ms[a]]
     idx = 0
     for xv in (x0, x1):
@@ -319,31 +341,35 @@ def verify_multi_mask_primal_box_exact(Ms, w8_int, S: int, x0: Fraction, x1: Fra
             for cv in (c0, c1):
                 w_int = w8_int[idx]
                 idx += 1
-                assert len(w_int) == len(flat)
-                w = [Fraction(v, S) for v in w_int]
+                require(isinstance(w_int, (list, tuple)) and len(w_int) == len(flat),
+                        f"Corner {idx - 1} weight length mismatch: expected {len(flat)}")
+                w = [Fraction(require_int(v, f"primal weight corner {idx - 1}"), S) for v in w_int]
                 for v in w:
-                    assert v >= F0
+                    require(v >= F0, f"Negative primal weight {v} at corner {idx - 1}")
                 masses = (xv, bv, cv, max(F0, F1 - bv - cv), max(F0, F1 - xv - cv), max(F0, F1 - xv - bv))
                 pos = 0
                 for a in range(6):
                     ln = len(Ms[a])
                     atom_sum = sum(w[pos:pos + ln], F0)
-                    assert atom_sum >= masses[a], f"Atom {a} primal sum {atom_sum} < {masses[a]}"
+                    require(atom_sum >= masses[a], f"Atom {a} primal sum {atom_sum} < {masses[a]}")
                     pos += ln
                 for b in range(4):
                     load = sum((w[j] for j, (_, mu) in enumerate(flat) if has_bit(mu, b)), F0)
-                    assert load <= alpha, f"Bin {b} primal load {load} > {alpha}"
+                    require(load <= alpha, f"Bin {b} primal load {load} > {alpha}")
     return 8
 
 
 def verify_hall_3_exact(p, r, masks, alpha: Fraction) -> None:
     """Exact Fraction verification of 3-bin Hall condition; drops pair i ONLY when r[i] == 0."""
+    require(isinstance(masks, (list, tuple)) and len(masks) == 3,
+            f"3-bin Hall masks must have length 3, got {masks!r}")
+    masks_i = [require_int(m, "3-bin mask") for m in masks]
     a = [F0 if r[i] == F0 else min(p[i], r[i]) for i in range(3)]
     b = [F0 if r[i] == F0 else max(p[i], r[i]) for i in range(3)]
-    km = [0 if r[i] == F0 else masks[i] for i in range(3)]
+    km = [0 if r[i] == F0 else masks_i[i] for i in range(3)]
     for i in range(3):
         if r[i] != F0:
-            assert 1 <= km[i] <= 7, f"Invalid active 3-bin mask {km[i]}"
+            require(1 <= km[i] <= 7, f"Invalid active 3-bin mask {km[i]}")
     verify_single_mask_hall_exact(km, 3, a, b, alpha)
 
 
@@ -352,6 +378,7 @@ def verify_hall_3_exact(p, r, masks, alpha: Fraction) -> None:
 # ==============================================================================
 
 def div_ceil_nat(a: int, b: int) -> int:
+    require(b > 0, f"Denominator must be positive, got {b}")
     return (a + b - 1) // b
 
 
@@ -370,11 +397,14 @@ def tighten_box_exact(x0: Fraction, x1: Fraction, b0: Fraction, b1: Fraction,
     gn, gd = gamma.numerator, gamma.denominator
     A = int(alpha * S)
     x0n = int(x0 * S)
-    assert alpha * S == A and x0 * S == x0n
+    require(alpha * S == A and x0 * S == x0n,
+            f"Grid alignment failure for alpha={alpha}, x0={x0}, S={S}")
     b1_g = Fraction(div_ceil_nat(gd * S - gn * A - (gd - gn) * x0n, gd), S)
     c1_g = Fraction(div_ceil_nat(gd * S - (gd - gn) * A - gn * x0n, gd), S)
-    assert b1_g >= F1 - gamma * alpha - (F1 - gamma) * x0
-    assert c1_g >= F1 - (F1 - gamma) * alpha - gamma * x0
+    require(b1_g >= F1 - gamma * alpha - (F1 - gamma) * x0,
+            f"Ceiling upper bound b1_g={b1_g} is not an outer bound")
+    require(c1_g >= F1 - (F1 - gamma) * alpha - gamma * x0,
+            f"Ceiling upper bound c1_g={c1_g} is not an outer bound")
     b1_t = min(b1, F1 - x0, F1 - c0, b1_g, F2 - alpha - x0 - c0)
     c1_t = min(c1, F1 - x0, F1 - b0, c1_g, F2 - alpha - x0 - b0)
     x1_t = min(x1, F1 - b0, F1 - c0, F2 - alpha - b0 - c0)
@@ -385,14 +415,17 @@ def tighten_box_exact(x0: Fraction, x1: Fraction, b0: Fraction, b1: Fraction,
 
 def verify_runs_split(runs, next_runs, killed_runs) -> None:
     """Verify every [a, b] in runs is completely covered by next_runs U killed_runs."""
+    for label, group in (("runs", runs), ("next_runs", next_runs), ("killed_runs", killed_runs)):
+        for a, b in group:
+            require(F0 <= a <= b <= F1, f"Invalid interval [{a}, {b}] in {label}")
     pieces = sorted(list(next_runs) + list(killed_runs), key=lambda r: (r[0], r[1]))
     for a, b in runs:
-        assert any(u <= a <= v for u, v in pieces), f"Left endpoint {a} uncovered"
+        require(any(u <= a <= v for u, v in pieces), f"Left endpoint {a} uncovered")
         cur = a
         for u, v in pieces:
             if u <= cur and v > cur:
                 cur = v
-        assert cur >= b, f"Interval [{a}, {b}] only covered up to {cur}"
+        require(cur >= b, f"Interval [{a}, {b}] only covered up to {cur}")
 
 
 def clip_runs_exact(runs, u: Fraction):
@@ -419,22 +452,28 @@ def max_in_runs_le_exact(runs, bound: Fraction):
 
 def verify_theorem2_r8(data: dict) -> dict:
     t0 = time.monotonic_ns()
-    S = data["S"]
-    A = data["A"]
+    require(isinstance(data, dict), "r8 certificate data must be a dict")
+    S = require_int(data["S"], "r8 S")
+    A = require_int(data["A"], "r8 A")
+    require(S > 0 and 0 < A < S, f"Invalid r8 scale S={S}, A={A}")
     alpha = Fraction(A, S)
-    assert alpha == Fraction(21, 25), f"Unexpected alpha {alpha}"
+    require(alpha == Fraction(21, 25), f"Unexpected alpha {alpha}")
 
     tmpls = data["templates"]
+    require(isinstance(tmpls, (list, tuple)) and len(tmpls) >= 1, "r8 templates must be nonempty")
     for ms in tmpls:
         validate_single_mask_template(ms, B=5)
 
     stats = {"iters": 0, "static_leaves": 0, "static_corners": 0, "pruned_leaves": 0, "templates": len(tmpls)}
 
     def check_tree(tr, x0, x1, b0, b1, c0, c1, gamma):
-        tb = tighten_box_exact(x0, x1, b0, b1, c0, c1, gamma, alpha, S)
+        require(isinstance(tr, (list, tuple)) and len(tr) >= 1, f"Invalid r8 tree node {tr!r}")
         kind = tr[0]
+        require(kind in ("p", "s", "sp"), f"Unknown r8 tree node kind {kind!r}")
+        tb = tighten_box_exact(x0, x1, b0, b1, c0, c1, gamma, alpha, S)
         if kind == "p":
-            assert tb is None, f"Invalid prune on {(x0,x1,b0,b1,c0,c1)}"
+            require(len(tr) == 1, f"Invalid prune node {tr!r}")
+            require(tb is None, f"Invalid prune on {(x0,x1,b0,b1,c0,c1)}")
             stats["pruned_leaves"] += 1
             return
         if tb is None:
@@ -442,60 +481,85 @@ def verify_theorem2_r8(data: dict) -> dict:
             return
         x0, x1, b0, b1, c0, c1 = tb
         if kind == "s":
-            tid = tr[1]
+            require(len(tr) == 2, f"Invalid r8 static leaf node {tr!r}")
+            tid = require_int(tr[1], "r8 template id")
+            require(0 <= tid < len(tmpls), f"r8 template id out of range: {tid}")
             c_cnt = verify_single_mask_box_exact(tmpls[tid], 5, x0, x1, b0, b1, c0, c1, alpha)
             stats["static_leaves"] += 1
             stats["static_corners"] += c_cnt
             return
-        assert kind == "sp"
-        axis, mid_int, L, R = tr[1], tr[2], tr[3], tr[4]
+        require(kind == "sp" and len(tr) == 5, f"Invalid r8 split node {tr!r}")
+        axis = require_int(tr[1], "r8 split axis")
+        mid_int = require_int(tr[2], "r8 split mid")
+        L, R = tr[3], tr[4]
         mid = Fraction(mid_int, S)
         if axis == 0:
-            assert x0 < mid < x1
+            require(x0 < mid < x1, f"Invalid axis-0 split {mid} not in ({x0}, {x1})")
             check_tree(L, x0, mid, b0, b1, c0, c1, gamma)
             check_tree(R, mid, x1, b0, b1, c0, c1, gamma)
         elif axis == 1:
-            assert b0 < mid < b1
+            require(b0 < mid < b1, f"Invalid axis-1 split {mid} not in ({b0}, {b1})")
             check_tree(L, x0, x1, b0, mid, c0, c1, gamma)
             check_tree(R, x0, x1, mid, b1, c0, c1, gamma)
         else:
-            assert axis == 2 and c0 < mid < c1
+            require(axis == 2 and c0 < mid < c1, f"Invalid axis-{axis} split {mid} not in ({c0}, {c1})")
             check_tree(L, x0, x1, b0, b1, c0, mid, gamma)
             check_tree(R, x0, x1, b0, b1, mid, c1, gamma)
 
     cur_runs = [(F0, F1)]
-    for it_idx, it in enumerate(data["iters"], 1):
-        runs = [(Fraction(a, S), Fraction(b, S)) for a, b in it["runs"]]
-        next_runs = [(Fraction(a, S), Fraction(b, S)) for a, b in it["nextRuns"]]
-        assert runs == cur_runs, f"r=8 Iter {it_idx} run chain mismatch"
+    iters = data["iters"]
+    require(isinstance(iters, (list, tuple)) and len(iters) >= 1, "r8 iters must be nonempty")
+    for it_idx, it in enumerate(iters, 1):
+        runs = [(Fraction(require_int(a, "r8 run lo"), S), Fraction(require_int(b, "r8 run hi"), S))
+                for a, b in it["runs"]]
+        next_runs = [(Fraction(require_int(a, "r8 nextRun lo"), S), Fraction(require_int(b, "r8 nextRun hi"), S))
+                     for a, b in it["nextRuns"]]
+        require(runs == cur_runs, f"r=8 Iter {it_idx} run chain mismatch")
         killed_runs = []
-        for x0_i, x1_i, gn, gd, bts in it["kills"]:
-            x0, x1 = Fraction(x0_i, S), Fraction(x1_i, S)
-            gamma = Fraction(gn, gd)
-            assert F0 <= gamma <= F1 and x1 <= alpha
+        for kill in it["kills"]:
+            require(isinstance(kill, (list, tuple)) and len(kill) == 5, f"Invalid r8 kill entry {kill!r}")
+            x0_i, x1_i, gn, gd, bts = kill
+            x0 = Fraction(require_int(x0_i, "r8 kill x0"), S)
+            x1 = Fraction(require_int(x1_i, "r8 kill x1"), S)
+            gn_i = require_int(gn, "r8 kill gn")
+            gd_i = require_int(gd, "r8 kill gd")
+            require(gd_i > 0, f"Non-positive gamma denominator {gd_i}")
+            gamma = Fraction(gn_i, gd_i)
+            require(F0 <= gamma <= F1 and F0 <= x0 <= x1 <= alpha,
+                    f"Invalid r8 kill bounds x=[{x0}, {x1}], gamma={gamma}")
             killed_runs.append((x0, x1))
             pairs = [(rb, rc) for rb in runs for rc in runs]
-            assert len(bts) == len(pairs)
-            for (rb, rc), tr in zip(pairs, bts):
+            require(isinstance(bts, (list, tuple)) and len(bts) == len(pairs),
+                    f"r=8 Iter {it_idx} box-tree count mismatch: expected {len(pairs)}")
+            for (rb, rc), tr in zip(pairs, bts, strict=True):
                 check_tree(tr, x0, x1, rb[0], rb[1], rc[0], rc[1], gamma)
         verify_runs_split(runs, next_runs, killed_runs)
         cur_runs = next_runs
         stats["iters"] += 1
 
     # Direct closure check: cur_runs == [(17/30, 1)]
-    assert cur_runs == [(Fraction(17, 30), F1)], f"Unexpected final r=8 runs: {cur_runs}"
     y_min = Fraction(17, 30)
-    assert F1 - y_min < alpha
-    # Check exact finite-k inequality for all k >= 1:
-    # k - ceil(17*k/30) + 1 = floor(13*k/30) + 1 <= floor(21*k/25) + 2
-    # Since 13/30 < 21/25, floor(13*k/30) <= floor(21*k/25) for ALL k >= 1!
-    assert Fraction(13, 30) < Fraction(21, 25)
-    for k in range(1, 500):
+    require(cur_runs == [(y_min, F1)], f"Unexpected final r=8 runs: {cur_runs}")
+    require(F0 < y_min < F1, f"Invalid y_min={y_min}")
+    # Symbolic all-k >= 1 algebraic closure (also kernel-proved in Lean 4):
+    #   k - ceil(17*k/30) + 1 = floor(13*k/30) + 1 <= floor(21*k/25) + 2
+    # holds for ALL k >= 1 because 13/30 < 21/25 implies floor(13*k/30) <= floor(21*k/25).
+    # Likewise k -> floor(21*k/25) + 2 is monotone nondecreasing and equals 7 at k = 6,
+    # so max(7, floor(21*k/25) + 2) == floor(21*k/25) + 2 for ALL k >= 6.
+    require(F1 - y_min == Fraction(13, 30) and Fraction(13, 30) < alpha,
+            f"Direct closure margin failed: 1 - {y_min} >= {alpha}")
+    require((21 * 6) // 25 + 2 == 7, "Unexpected r=8 distinct-edges threshold at k=6")
+    # Explicit finite integer spot-check for k = 1..500 (inclusive) supplementing the symbolic proof:
+    spot_checked = 0
+    for k in range(1, 501):
         req = div_ceil_nat(17 * k, 30)
-        assert 1 <= req <= k
-        assert k - req + 1 <= (21 * k) // 25 + 2
+        require(1 <= req <= k, f"Invalid req={req} at k={k}")
+        require(k - req + 1 <= (21 * k) // 25 + 2, f"Direct closure failed at k={k}")
         if k >= 6:
-            assert (21 * k) // 25 + 2 >= 7
+            require((21 * k) // 25 + 2 >= 7, f"r=8 distinct-edges threshold failed at k={k}")
+        spot_checked += 1
+    require(spot_checked == 500, f"Expected 500 finite spot-checks, got {spot_checked}")
+    stats["spot_check_max_k"] = 500
     stats["elapsed_ms"] = (time.monotonic_ns() - t0) // 1_000_000
     return stats
 
@@ -506,13 +570,17 @@ def verify_theorem2_r8(data: dict) -> dict:
 
 def verify_theorem1_r7(data: dict) -> dict:
     t0 = time.monotonic_ns()
-    S = data["S"]
-    A = data["A"]
+    require(isinstance(data, dict), "r7 certificate data must be a dict")
+    S = require_int(data["S"], "r7 S")
+    A = require_int(data["A"], "r7 A")
+    require(S > 0 and 0 < A < S, f"Invalid r7 scale S={S}, A={A}")
     alpha = Fraction(A, S)
-    assert alpha == Fraction(173, 200), f"Unexpected alpha {alpha}"
+    require(alpha == Fraction(173, 200), f"Unexpected alpha {alpha}")
 
     s1_tmpls = data["s1_templates"]
     sm_tmpls = data["sm_templates"]
+    require(isinstance(s1_tmpls, (list, tuple)) and len(s1_tmpls) >= 1, "r7 s1_templates must be nonempty")
+    require(isinstance(sm_tmpls, (list, tuple)) and len(sm_tmpls) >= 1, "r7 sm_templates must be nonempty")
     for ms in s1_tmpls:
         validate_single_mask_template(ms, B=4)
     max_bin_cnt = 0
@@ -520,7 +588,7 @@ def verify_theorem1_r7(data: dict) -> dict:
         c = validate_multi_mask_template(Ms)
         if c > max_bin_cnt:
             max_bin_cnt = c
-    assert max_bin_cnt <= 9
+    require(max_bin_cnt <= 9, f"Max multi-mask slots/bin {max_bin_cnt} > 9")
 
     stats = {
         "iters": 0,
@@ -538,9 +606,13 @@ def verify_theorem1_r7(data: dict) -> dict:
     }
 
     def check_rtree(rt, p_hi, r0_lo, r0_hi, r1_lo, r1_hi, runs2):
+        require(isinstance(rt, (list, tuple)) and len(rt) >= 1, f"Invalid rtree node {rt!r}")
         kind = rt[0]
+        require(kind in ("rp", "rl", "rsp"), f"Unknown rtree node kind {kind!r}")
         if kind == "rp":
-            assert r0_lo + r1_lo > F1 or max_in_runs_le_exact(runs2, F1 - r0_lo - r1_lo) is None
+            require(len(rt) == 1, f"Invalid rtree prune node {rt!r}")
+            require(r0_lo + r1_lo > F1 or max_in_runs_le_exact(runs2, F1 - r0_lo - r1_lo) is None,
+                    f"Invalid rtree prune on [{r0_lo}, {r0_hi}] x [{r1_lo}, {r1_hi}]")
             stats["rtree_prunes"] += 1
             return
         if r0_lo + r1_lo > F1:
@@ -551,27 +623,34 @@ def verify_theorem1_r7(data: dict) -> dict:
             stats["rtree_prunes"] += 1
             return
         if kind == "rl":
+            require(len(rt) == 2, f"Invalid rtree leaf node {rt!r}")
             masks = rt[1]
             verify_hall_3_exact(p_hi, (r0_hi, r1_hi, r2_hi), masks, alpha)
             stats["rtree_leaves"] += 1
             return
-        assert kind == "rsp"
-        axis, mid_int, L, R = rt[1], rt[2], rt[3], rt[4]
+        require(kind == "rsp" and len(rt) == 5, f"Invalid rtree split node {rt!r}")
+        axis = require_int(rt[1], "rtree split axis")
+        mid_int = require_int(rt[2], "rtree split mid")
+        L, R = rt[3], rt[4]
         mid = Fraction(mid_int, S)
         if axis == 0:
-            assert r0_lo <= mid <= r0_hi
+            require(r0_lo <= mid <= r0_hi, f"Invalid rtree axis-0 split {mid} not in [{r0_lo}, {r0_hi}]")
             check_rtree(L, p_hi, r0_lo, mid, r1_lo, r1_hi, runs2)
             check_rtree(R, p_hi, mid, r0_hi, r1_lo, r1_hi, runs2)
         else:
-            assert axis == 1 and r1_lo <= mid <= r1_hi
+            require(axis == 1 and r1_lo <= mid <= r1_hi,
+                    f"Invalid rtree axis-{axis} split {mid} not in [{r1_lo}, {r1_hi}]")
             check_rtree(L, p_hi, r0_lo, r0_hi, r1_lo, mid, runs2)
             check_rtree(R, p_hi, r0_lo, r0_hi, mid, r1_hi, runs2)
 
     def check_tree(tr, x0, x1, b0, b1, c0, c1, runs, gamma):
-        tb = tighten_box_exact(x0, x1, b0, b1, c0, c1, gamma, alpha, S)
+        require(isinstance(tr, (list, tuple)) and len(tr) >= 1, f"Invalid r7 tree node {tr!r}")
         kind = tr[0]
+        require(kind in ("p", "s1", "sm", "a", "sp"), f"Unknown r7 tree node kind {kind!r}")
+        tb = tighten_box_exact(x0, x1, b0, b1, c0, c1, gamma, alpha, S)
         if kind == "p":
-            assert tb is None, f"Invalid prune on {(x0,x1,b0,b1,c0,c1)}"
+            require(len(tr) == 1, f"Invalid r7 prune node {tr!r}")
+            require(tb is None, f"Invalid prune on {(x0,x1,b0,b1,c0,c1)}")
             stats["pruned_leaves"] += 1
             return
         if tb is None:
@@ -579,68 +658,92 @@ def verify_theorem1_r7(data: dict) -> dict:
             return
         x0, x1, b0, b1, c0, c1 = tb
         if kind == "s1":
-            tid = tr[1]
+            require(len(tr) == 2, f"Invalid r7 s1 node {tr!r}")
+            tid = require_int(tr[1], "r7 s1 template id")
+            require(0 <= tid < len(s1_tmpls), f"r7 s1 template id out of range: {tid}")
             c_cnt = verify_single_mask_box_exact(s1_tmpls[tid], 4, x0, x1, b0, b1, c0, c1, alpha)
             stats["s1_leaves"] += 1
             stats["s1_corners"] += c_cnt
             return
         if kind == "sm":
-            tid, w8_int = tr[1], tr[2]
+            require(len(tr) == 3, f"Invalid r7 sm node {tr!r}")
+            tid = require_int(tr[1], "r7 sm template id")
+            require(0 <= tid < len(sm_tmpls), f"r7 sm template id out of range: {tid}")
+            w8_int = tr[2]
             c_cnt = verify_multi_mask_primal_box_exact(sm_tmpls[tid], w8_int, S, x0, x1, b0, b1, c0, c1, alpha)
             stats["sm_leaves"] += 1
             stats["sm_primal_corners"] += c_cnt
             return
         if kind == "a":
+            require(len(tr) == 3, f"Invalid r7 adaptive node {tr!r}")
             u_int, rts = tr[1], tr[2]
-            u = tuple(Fraction(v, S) for v in u_int)
+            require(isinstance(u_int, (list, tuple)) and len(u_int) == 3,
+                    f"Adaptive u_int must have length 3, got {u_int!r}")
+            u = tuple(Fraction(require_int(v, "adaptive u"), S) for v in u_int)
             s_max = x1 + b1 + c1
-            assert s_max <= alpha
+            require(s_max <= alpha, f"Adaptive s_max={s_max} > {alpha}")
             slack = alpha - s_max
             q_max = (max(F0, F1 - b0 - c0), max(F0, F1 - x0 - c0), max(F0, F1 - x0 - b0))
             for t in range(3):
-                assert F0 <= u[t] <= q_max[t]
-            assert sum((q_max[t] - u[t] for t in range(3)), F0) <= slack
+                require(F0 <= u[t] <= q_max[t], f"Adaptive u[{t}]={u[t]} outside [0, {q_max[t]}]")
+            require(sum((q_max[t] - u[t] for t in range(3)), F0) <= slack,
+                    f"Adaptive trim exceeds slack {slack}")
             cr = [clip_runs_exact(runs, u[t]) for t in range(3)]
             if any(len(c) == 0 for c in cr):
                 stats["adapt_leaves"] += 1
                 return
             pairs = [(r0, r1) for r0 in cr[0] for r1 in cr[1]]
-            assert len(rts) == len(pairs)
+            require(isinstance(rts, (list, tuple)) and len(rts) == len(pairs),
+                    f"Adaptive rtree count mismatch: expected {len(pairs)}")
             p_hi = (x1, b1, c1)
-            for (r0, r1), rt in zip(pairs, rts):
+            for (r0, r1), rt in zip(pairs, rts, strict=True):
                 check_rtree(rt, p_hi, r0[0], r0[1], r1[0], r1[1], cr[2])
             stats["adapt_leaves"] += 1
             return
-        assert kind == "sp"
-        axis, mid_int, L, R = tr[1], tr[2], tr[3], tr[4]
+        require(kind == "sp" and len(tr) == 5, f"Invalid r7 split node {tr!r}")
+        axis = require_int(tr[1], "r7 split axis")
+        mid_int = require_int(tr[2], "r7 split mid")
+        L, R = tr[3], tr[4]
         mid = Fraction(mid_int, S)
         if axis == 0:
-            assert x0 < mid < x1
+            require(x0 < mid < x1, f"Invalid axis-0 split {mid} not in ({x0}, {x1})")
             check_tree(L, x0, mid, b0, b1, c0, c1, runs, gamma)
             check_tree(R, mid, x1, b0, b1, c0, c1, runs, gamma)
         elif axis == 1:
-            assert b0 < mid < b1
+            require(b0 < mid < b1, f"Invalid axis-1 split {mid} not in ({b0}, {b1})")
             check_tree(L, x0, x1, b0, mid, c0, c1, runs, gamma)
             check_tree(R, x0, x1, mid, b1, c0, c1, runs, gamma)
         else:
-            assert axis == 2 and c0 < mid < c1
+            require(axis == 2 and c0 < mid < c1, f"Invalid axis-{axis} split {mid} not in ({c0}, {c1})")
             check_tree(L, x0, x1, b0, b1, c0, mid, runs, gamma)
             check_tree(R, x0, x1, b0, b1, mid, c1, runs, gamma)
 
     cur_runs = [(F0, F1)]
-    for it_idx, it in enumerate(data["iters"], 1):
-        runs = [(Fraction(a, S), Fraction(b, S)) for a, b in it["runs"]]
-        next_runs = [(Fraction(a, S), Fraction(b, S)) for a, b in it["nextRuns"]]
-        assert runs == cur_runs, f"r=7 Iter {it_idx} run chain mismatch"
+    iters = data["iters"]
+    require(isinstance(iters, (list, tuple)) and len(iters) >= 1, "r7 iters must be nonempty")
+    for it_idx, it in enumerate(iters, 1):
+        runs = [(Fraction(require_int(a, "r7 run lo"), S), Fraction(require_int(b, "r7 run hi"), S))
+                for a, b in it["runs"]]
+        next_runs = [(Fraction(require_int(a, "r7 nextRun lo"), S), Fraction(require_int(b, "r7 nextRun hi"), S))
+                     for a, b in it["nextRuns"]]
+        require(runs == cur_runs, f"r=7 Iter {it_idx} run chain mismatch")
         killed_runs = []
-        for x0_i, x1_i, gn, gd, bts in it["kills"]:
-            x0, x1 = Fraction(x0_i, S), Fraction(x1_i, S)
-            gamma = Fraction(gn, gd)
-            assert F0 <= gamma <= F1 and x1 <= alpha
+        for kill in it["kills"]:
+            require(isinstance(kill, (list, tuple)) and len(kill) == 5, f"Invalid r7 kill entry {kill!r}")
+            x0_i, x1_i, gn, gd, bts = kill
+            x0 = Fraction(require_int(x0_i, "r7 kill x0"), S)
+            x1 = Fraction(require_int(x1_i, "r7 kill x1"), S)
+            gn_i = require_int(gn, "r7 kill gn")
+            gd_i = require_int(gd, "r7 kill gd")
+            require(gd_i > 0, f"Non-positive gamma denominator {gd_i}")
+            gamma = Fraction(gn_i, gd_i)
+            require(F0 <= gamma <= F1 and F0 <= x0 <= x1 <= alpha,
+                    f"Invalid r7 kill bounds x=[{x0}, {x1}], gamma={gamma}")
             killed_runs.append((x0, x1))
             pairs = [(rb, rc) for rb in runs for rc in runs]
-            assert len(bts) == len(pairs)
-            for (rb, rc), tr in zip(pairs, bts):
+            require(isinstance(bts, (list, tuple)) and len(bts) == len(pairs),
+                    f"r=7 Iter {it_idx} box-tree count mismatch: expected {len(pairs)}")
+            for (rb, rc), tr in zip(pairs, bts, strict=True):
                 check_tree(tr, x0, x1, rb[0], rb[1], rc[0], rc[1], runs, gamma)
         verify_runs_split(runs, next_runs, killed_runs)
         cur_runs = next_runs
@@ -649,34 +752,39 @@ def verify_theorem1_r7(data: dict) -> dict:
     # Case 4a & Case 4b closure check on cur_runs == [(0, 7/80), (21/40, 1)]
     x_max = Fraction(7, 80)
     y_min = Fraction(21, 40)
-    assert cur_runs == [(F0, x_max), (y_min, F1)], f"Unexpected final r=7 runs: {cur_runs}"
+    require(cur_runs == [(F0, x_max), (y_min, F1)], f"Unexpected final r=7 runs: {cur_runs}")
 
+    # Symbolic all-k >= 1 algebraic closure inequalities (also kernel-proved in Lean 4):
     # 1. Direct small-pair existence: 1 - y_min = 19/40 < alpha = 173/200
-    assert F1 - y_min < alpha
+    require(F1 - y_min < alpha, "Case 4 small-pair existence margin failed")
     # 2. Subcase 4a (all three pairwise intersections <= x_max):
     #    |B1'| <= 3 * x_max <= alpha; 2 * y_min > 1; |B2'|,|B3'| <= x_max + 1/2 <= alpha; |B4'| <= 4*x_max <= alpha
-    assert 3 * x_max <= alpha
-    assert 2 * y_min > F1
-    assert x_max + Fraction(1, 2) <= alpha
-    assert 4 * x_max <= alpha
+    require(3 * x_max <= alpha, "Subcase 4a B1' bound failed")
+    require(2 * y_min > F1, "Subcase 4a disjoint-large-pair bound failed")
+    require(x_max + Fraction(1, 2) <= alpha, "Subcase 4a B2'/B3' bound failed")
+    require(4 * x_max <= alpha, "Subcase 4a B4' bound failed")
     # 3. Subcase 4b (a12 >= y_min, a13 = X <= x_max, a23 <= X):
     #    - |A12| + |A13| + |A23| <= 1 - alpha/2 + 3/2 * x_max = 559/800 < alpha
-    assert F1 - alpha / 2 + Fraction(3, 2) * x_max < alpha
+    require(F1 - alpha / 2 + Fraction(3, 2) * x_max < alpha, "Subcase 4b B1' bound failed")
     #    - |C1|, |C2| <= 1 - y_min < y_min => |C1|, |C2| <= X
-    assert F1 - y_min < y_min
+    require(F1 - y_min < y_min, "Subcase 4b C1/C2 bound failed")
     #    - 3-bin exact integer partition of C3: 4|A12| + k + 4X <= (5 - 2*alpha + 2*x_max)*k = (689/200)*k < (692/200)*k = 4*alpha*k < 4*M!
     lhs_4b = 5 - 2 * alpha + 2 * x_max
     rhs_4b = 4 * alpha
-    assert lhs_4b == Fraction(689, 200)
-    assert rhs_4b == Fraction(692, 200)
-    assert lhs_4b < rhs_4b
-    # 4. Verify all finite-k integer inequalities for k = 1..500 (algebraically proved for all k >= 1):
-    for k in range(1, 500):
+    require(lhs_4b == Fraction(689, 200), f"Unexpected lhs_4b={lhs_4b}")
+    require(rhs_4b == Fraction(692, 200), f"Unexpected rhs_4b={rhs_4b}")
+    require(lhs_4b < rhs_4b, "Subcase 4b 3-bin partition margin failed")
+    # 4. Explicit finite integer spot-check for k = 1..500 (inclusive) supplementing the symbolic proof:
+    spot_checked = 0
+    for k in range(1, 501):
         M = (173 * k) // 200 + 1
-        assert 173 * k < 200 * M
-        assert (173 * k) // 200 + 10 >= 10  # guarantees >= 11 > 7 distinct edges
-        assert k - div_ceil_nat(21 * k, 40) + 1 <= (173 * k) // 200 + 10
-        assert (689 * k) // 200 < 4 * M
+        require(173 * k < 200 * M, f"Integer M margin failed at k={k}")
+        require((173 * k) // 200 + 10 >= 10, f"Distinct-edges margin failed at k={k}")
+        require(k - div_ceil_nat(21 * k, 40) + 1 <= (173 * k) // 200 + 10, f"Small-pair bound failed at k={k}")
+        require((689 * k) // 200 < 4 * M, f"Subcase 4b integer margin failed at k={k}")
+        spot_checked += 1
+    require(spot_checked == 500, f"Expected 500 finite spot-checks, got {spot_checked}")
+    stats["spot_check_max_k"] = 500
     stats["elapsed_ms"] = (time.monotonic_ns() - t0) // 1_000_000
     return stats
 

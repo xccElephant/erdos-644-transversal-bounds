@@ -1,5 +1,5 @@
 name = "Erdos644"
-version = "1.0.0"
+version = "1.1.0"
 defaultTargets = ["Erdos644"]
 
 [[lean_lib]]

@@ -10,8 +10,8 @@ Standalone preprint, zero-dependency pure Lean 4 formalization, and self-contain
 
 ## Positioning
 
-- **Theorem 1** is the first complete, zero-gap, kernel-verified Lean 4 improvement over the $f(k,7) \le \lceil 7k/8 \rceil$ bound of Fon-Der-Flaass, Kostochka, and Woodall (*Discrete Mathematics* 207, 1999, 277–284), holding unconditionally for all $k \ge 1$ with an explicit additive constant. A concurrent unformalized AI-proposed outline by Jiang et al. (`arXiv:2610.02945v2`, `uclanlp/continual-graph-memory`) claims $\lceil (6k+3)/7 \rceil + 1$ for $k \ge 150$, with covering case trees in Section 4 outlined verbally rather than expanded leaf by leaf (and Section 4.2's proof sketch of Lemma 3.2 omitting minimality of $s \in (u, U]$).
-- **Theorem 2** provides a kernel-verified fixed-$r$ upper bound for $r = 8$ strictly below $6/7$ using only 7 single-mask 5-bin static templates (zero multi-mask templates, zero adaptive steps, zero Case 4 closure).
+- **Theorem 1** holds unconditionally for all $k \ge 1$ with an explicit additive constant $+10$ and is the first complete, zero-gap, kernel-verified Lean 4 asymptotic improvement over the $7/8$ coefficient of Fon-Der-Flaass, Kostochka, and Woodall (*Discrete Mathematics* 207, 1999, 277–284) (strictly improving $\lceil 7k/8 \rceil$ for all $k \ge 1001$). A concurrent unformalized outline by Jiang et al. (`arXiv:2610.02945v2`, `uclanlp/continual-graph-memory`) claims $\lceil (6k+3)/7 \rceil + 1$ for $k \ge 150$, with covering case trees in Section 4 outlined verbally rather than expanded leaf by leaf (and Section 4.2's proof sketch of Lemma 3.2 omitting minimality of $s \in (u, U]$).
+- **Theorem 2** provides a kernel-verified fixed-$r$ upper bound for $r = 8$ with leading coefficient $21/25 = 0.840 < 6/7$ (strictly improving $\lceil 7k/8 \rceil$ for all $k \ge 57$) using only 7 single-mask 5-bin static templates (zero multi-mask templates, zero adaptive steps, zero Case 4 closure).
 
 ## Repository Layout
 
@@ -24,16 +24,20 @@ Standalone preprint, zero-dependency pure Lean 4 formalization, and self-contain
   - `lean/Erdos644/CertR7Base.lean`, `CertR7Iter1..7.lean`: 7-iteration exact certificate for Theorem 1 ($S_7 = 4{,}096{,}000$), verified by kernel `decide`.
   - `lean/Erdos644/CertR8.lean`: 4-iteration exact certificate for Theorem 2 ($S_8 = 24{,}000$), verified by kernel `decide`.
   - `lean/Erdos644/Main.lean` & `lean/Erdos644.lean`: Exported theorems `erdos644_r7`, `erdos644_r7_distinct`, `erdos644_r8`, `erdos644_r8_distinct`.
-- `verify_all.py`: Self-contained zero-float Python 3 standard-library verifier (`fractions.Fraction` only, runs in $<1$ second).
+- `verify_all.py`: Self-contained zero-float Python 3 standard-library verifier (`fractions.Fraction` only, zero `assert`-only checks, runs identically under `-I` and `-I -O` in $<1$ second).
+- `tests/test_regression.py`: Positive and negative tamper-rejection regression suite (tested under both `-I` and `-I -O`).
 - `SHA256SUMS.txt`: SHA-256 checksums for all release files.
 - `CITATION.cff`, `.zenodo.json`, `LICENSE`, `RELEASE-GUIDE.md`, `.github/workflows/ci.yml`: Archival metadata, MIT license, release checklist, and continuous integration workflow.
 
 ## Reproducing All Verifications
 
-### 1. Zero-Float Exact Rational Python Verifier (< 1 s)
+### 1. Zero-Float Exact Rational Python Verifier & Regression Tests (< 1 s)
 
 ```bash
 python3 -I verify_all.py
+python3 -I -O verify_all.py
+python3 -I tests/test_regression.py
+python3 -I -O tests/test_regression.py
 ```
 
 Expected output:
